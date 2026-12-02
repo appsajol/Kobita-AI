@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kobita</title>
+  <style>
+    :root { --bg:#f4f7f5; --card:#ffffff; --line:#d9e3dc; --text:#17211b; --muted:#5f6f66; --accent:#1f7a55; --accent2:#e8f3ee; --user:#dff0d8; --bot:#eceff1; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: "Nirmala UI", "Segoe UI", sans-serif; background:linear-gradient(180deg,#eef5f1,#f7faf8); color:var(--text); }
+    .app { max-width:1100px; margin:0 auto; padding:18px; height:100vh; display:flex; flex-direction:column; gap:12px; }
+    .top { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px 18px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    h1 { margin:0; font-size:30px; letter-spacing:.3px; }
+    .sub { color:var(--muted); font-size:13px; }
+    .stats { font-size:13px; color:var(--muted); white-space:nowrap; }
+    .chat { flex:1; overflow:auto; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; }
+    .msg { max-width:78%; padding:10px 12px; border-radius:14px; margin:8px 0; white-space:pre-wrap; line-height:1.45; font-size:15px; }
+    .me { margin-left:auto; background:var(--user); }
+    .bot { margin-right:auto; background:var(--bot); }
+    .controls { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px; display:flex; flex-direction:column; gap:10px; }
+    .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    button, select, input[type=text] { font:inherit; }
+    button { border:1px solid var(--line); background:#fff; color:var(--text); padding:9px 12px; border-radius:10px; cursor:pointer; }
+    button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    button:disabled { opacity:.55; cursor:not-allowed; }
+    .mic { width:72px; height:72px; border-radius:50%; border:none; font-weight:700; color:#fff; background:#607D8B; box-shadow:0 6px 18px rgba(0,0,0,.08); }
+    .mic.listening { background:#d93025; transform:scale(1.04); }
+    .mic.speaking { background:#1f8f4e; }
+    .status { color:var(--muted); font-size:14px; min-height:22px; }
+    .input { flex:1; min-width:240px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+    .hint { font-size:12px; color:var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="top">
+      <div><h1>Kobita</h1><div class="sub">Windows 10 - Talk, learn, and read book pages offline (voice input may need internet)</div></div>
+      <div class="stats" id="stats">শিখেছি: 0 | বইয়ের পাতা: 0</div>
+    </div>
+    <div class="chat" id="chat"></div>
+    <div class="controls">
+      <div class="row">
+        <button id="mic" class="mic">মাইক</button>
+        <div>
+          <div class="status" id="state">মাইক চাপো বা লিখে পাঠাও</div>
+          <div class="hint" id="hint">Speech recognition uses browser/Web Speech; typing, learning, OCR, and TTS work locally on Windows.</div>
+        </div>
+      </div>
+      <div class="row">
+        <button id="talk">কথোপকথন: বন্ধ</button>
+        <button id="lang">ভাষা: বাংলা</button>
+        <button id="photo">ছবি/বই</button>
+        <input id="book" class="input" type="text" placeholder="বইয়ের নাম / Book name" style="max-width:260px" />
+      </div>
+      <div class="row">
+        <input id="input" class="input" type="text" placeholder="লেখো / Type here" />
+        <button id="send" class="primary">পাঠাও</button>
+      </div>
+    </div>
+  </div>
+<script>
+const chat = document.getElementById('chat');
+const input = document.getElementById('input');
+const stats = document.getElementById('stats');
+const stateEl = document.getElementById('state');
+const micBtn = document.getElementById('mic');
+const talkBtn = document.getElementById('talk');
+const langBtn = document.getElementById('lang');
+const photoBtn = document.getElementById('photo');
+const bookInput = document.getElementById('book');
+let voiceLang = 'bn-BD';
+let conversation = false;
+let listening = false;
+let speaking = false;
+let rec = null;
+
+function addBubble(text, mine) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + (mine ? 'me' : 'bot');
+  d.textContent = text;
+  chat.appendChild(d);
+  chat.scrollTop = chat.scrollHeight;
+}
+async function refreshStats() {
+  const s = await window.kobita.stats();
+  stats.textContent = 'শিখেছি: ' + s.learned + '  |  বইয়ের পাতা: ' + s.pages;
+}
+function isBangla(s) { return /[\u0980-\u09FF]/.test(s); }
+function speak(text) {
+  return new Promise((resolve) => {
+    if (!('speechSynthesis' in window)) return resolve();
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = isBangla(text) ? 'bn-BD' : 'en-US';
+    speaking = true; micBtn.classList.add('speaking'); stateEl.textContent = 'বলছি...';
+    u.onend = () => { speaking = false; micBtn.classList.remove('speaking'); resolve(); };
+    u.onerror = () => { speaking = false; micBtn.classList.remove('speaking'); resolve(); };
+    window.speechSynthesis.speak(u);
+  });
+}
+async function handleText(text, fromVoice) {
+  const t = String(text || '').trim();
+  if (!t) return;
+  addBubble(t, true);
+  stateEl.textContent = 'ভাবছি...';
+  const r = await window.kobita.reply(t);
+  await refreshStats();
+  if (r) {
+    addBubble(r, false);
+    await speak(r.length > 350 ? r.slice(0, 350) : r);
+  }
+  if (conversation && fromVoice) startListening(); else stateEl.textContent = 'মাইক চাপো বা লিখে পাঠাও';
+}
+
+function setupRecognition() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return null;
+  const r = new SR();
+  r.lang = voiceLang;
+  r.interimResults = false;
+  r.continuous = false;
+  r.onstart = () => { listening = true; micBtn.classList.add('listening'); stateEl.textContent = 'শুনছি...'; };
+  r.onend = () => { listening = false; micBtn.classList.remove('listening'); if (!speaking && stateEl.textContent === 'শুনছি...') stateEl.textContent = 'মাইক চাপো বা লিখে পাঠাও'; };
+  r.onerror = () => { listening = false; micBtn.classList.remove('listening'); stateEl.textContent = 'ভয়েস শোনা যায়নি, আবার চেষ্টা করো বা লিখে পাঠাও'; };
+  r.onresult = (e) => { const said = e.results?.[0]?.[0]?.transcript || ''; if (said) handleText(said, true); };
+  return r;
+}
+function startListening() {
+  if (speaking) window.speechSynthesis.cancel();
+  rec = setupRecognition();
+  if (!rec) { stateEl.textContent = 'এই পিসিতে Web Speech recognition নেই। টাইপ করে ব্যবহার করো।'; return; }
+  rec.lang = voiceLang;
+  try { rec.start(); } catch (_) {}
+}
+
+micBtn.onclick = () => {
+  if (listening) { try { rec && rec.stop(); } catch (_) {} conversation = false; talkBtn.textContent = 'কথোপকথন: বন্ধ'; return; }
+  if (speaking) { window.speechSynthesis.cancel(); speaking = false; micBtn.classList.remove('speaking'); return; }
+  startListening();
+};
+talkBtn.onclick = () => { conversation = !conversation; talkBtn.textContent = conversation ? 'কথোপকথন: চালু' : 'কথোপকথন: বন্ধ'; if (conversation && !listening && !speaking) startListening(); };
+langBtn.onclick = () => { voiceLang = voiceLang === 'bn-BD' ? 'en-US' : 'bn-BD'; langBtn.textContent = voiceLang === 'bn-BD' ? 'ভাষা: বাংলা' : 'Language: English'; };
+send.onclick = async () => { const t = input.value; input.value = ''; await handleText(t, false); };
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send.click(); });
+
+photoBtn.onclick = async () => {
+  const files = await window.kobita.pickImages();
+  if (!files.length) return;
+  const book = (bookInput.value || await window.kobita.lastBook() || 'book').trim() || 'book';
+  bookInput.value = book;
+  photoBtn.disabled = true; stateEl.textContent = 'পাতা পড়া হচ্ছে...';
+  window.kobita.onOcrProgress((p) => { stateEl.textContent = 'পাতা পড়া হচ্ছে ' + p.current + '/' + p.total; });
+  const res = await window.kobita.readPages({ book, files });
+  photoBtn.disabled = false;
+  await refreshStats();
+  let msg = res.book + ' বইয়ের ' + res.ok + ' টি পাতা পড়ে মনে রাখলাম।';
+  if (res.skipped) msg += ' ' + res.skipped + ' টি পড়া যায়নি।';
+  addBubble(msg, false);
+  await speak(msg);
+  stateEl.textContent = 'মাইক চাপো বা লিখে পাঠাও';
+};
+
+(async () => {
+  bookInput.value = await window.kobita.lastBook() || '';
+  await refreshStats();
+  addBubble('আসসালামু আলাইকুম! আমি Kobita (Windows)। আমাকে লিখে শেখাও, ছবি থেকে বই পড়াও, আর প্রশ্ন করো।', false);
+})();
+</script>
+</body>
+</html>

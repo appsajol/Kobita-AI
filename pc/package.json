@@ -1,0 +1,51 @@
+{
+  "name": "kobita",
+  "productName": "Kobita",
+  "version": "0.1.0",
+  "description": "Kobita offline learning assistant",
+  "main": "main.js",
+  "author": "Sajal",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "postinstall": "electron-builder install-app-deps",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.5.0",
+    "tesseract.js": "^5.1.1"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.sajal.kobita",
+    "productName": "Kobita",
+    "directories": { "output": "dist" },
+    "files": [
+      "main.js",
+      "preload.js",
+      "db.js",
+      "brain.js",
+      "index.html",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "tessdata", "to": "tessdata" }
+    ],
+    "asarUnpack": [
+      "**/node_modules/better-sqlite3/**"
+    ],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "Kobita-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+Thumbs.db
+pc/node_modules/
+pc/dist/
+pc/tessdata/
+app/build/
+.gradle/
+.idea/
+local.properties
+*.iml
+.kotlin/

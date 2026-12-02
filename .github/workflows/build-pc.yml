@@ -1,0 +1,43 @@
+name: Build PC Installer
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-pc:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pc
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Download OCR language data
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path tessdata | Out-Null
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/ben.traineddata" -OutFile "tessdata/ben.traineddata"
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata" -OutFile "tessdata/eng.traineddata"
+          Get-ChildItem tessdata
+
+      - name: Build Windows installer
+        run: npm run dist
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pc-v0.1-${{ github.run_number }}
+          name: Kobita PC build ${{ github.run_number }}
+          files: pc/dist/*.exe
