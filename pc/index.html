@@ -121,9 +121,11 @@
         <button id="actOpenFolder">Open Folder</button>
         <button id="actOpenUrl">Open URL</button>
       </div>
-      <div class="small" style="margin-top:8px">Actions require confirmation. Dangerous actions blocked.</div>
+      <div class="small" style="margin-top:8px">Actions require confirmation. Dangerous actions blocked. Allowed apps: notepad/calculator/explorer/chrome/edge.</div>
       <div id="agentOut" class="small" style="margin-top:8px"></div>
     </div>
+    <div class="section"><h3>System Info</h3><div id="sysInfo" class="small">Loading...</div><div class="row" style="margin-top:6px"><button id="sysRefresh">Refresh</button></div></div>
+    <div class="section"><h3>Plugins</h3><div id="pluginList" class="small"></div><div class="small" style="margin-top:6px">Plugin foundation: local metadata/enable/disable/remove only. No untrusted auto-execution.</div></div>
   </aside>
 </div>
 <script>
@@ -203,9 +205,13 @@ $('openDocs').onclick=()=>confirmAgent('openFolder','documents');
 
 window.kobita.onPtt(async()=>{ if($('setPttEnabled').checked===false) return; await startListening(); });
 window.kobita.onOcrProgress((p)=>setTask(`Reading page ${p.current}/${p.total}...`));
-async function refreshStats(){ const s=await window.kobita.stats(); $('memInfo').textContent=`Memories: ${(state.memories||[]).length}\nLearned: ${s.learned} | Book pages: ${s.pages}`; }
+async function refreshStats(){ const s=await window.kobita.stats(); memInfo.textContent=Memories: \nLearned:  | Book pages: ; }
+async function loadSystemInfo(){ try{ const i=await window.kobita.systemInfo(); const used=i.totalMem-i.freeMem; const pct=n=> (n/1024/1024/1024).toFixed(1)+' GB'; sysInfo.textContent=OS:   ()\nCPU:  ( cores)\nRAM:  /  used\nDisk C: \nBattery: \nApp: ; }catch(e){ sysInfo.textContent='System info unavailable: '+(e.message||e); } }
+async function loadPlugins(){ try{ const items=await window.kobita.pluginsList(); const el=pluginList; if(!items.length){ el.textContent='No plugins installed.'; return;} el.innerHTML=''; for(const p of items){ const d=document.createElement('div'); d.style.marginBottom='8px'; d.innerHTML=<div><strong></strong> v </div><div class='small'></div><div class='row' style='margin-top:4px'><button data-a='tog'></button><button data-a='rm' class='danger'>Remove</button></div>; d.querySelector('[data-a=tog]').onclick=async()=>{ await window.kobita.pluginsSetEnabled(p.id,!p.enabled); loadPlugins(); }; d.querySelector('[data-a=rm]').onclick=async()=>{ if(!confirm('Remove plugin '+p.name+'?')) return; await window.kobita.pluginsRemove(p.id); loadPlugins(); }; el.appendChild(d);} }catch(e){ pluginList.textContent='Plugin load failed: '+(e.message||e); } }
+sysRefresh.onclick=loadSystemInfo;
 
-(async()=>{ await loadState(); setOrb('','Idle'); setTask('Ready.'); addMsg('bot','আসসালামু আলাইকুম! আমি Kobita AI। আমি তোমার ব্যক্তিগত AI সহকারী। settings থেকে নাম, personality, voice ঠিক করতে পারো।'); })();
+(async()=>{ await loadState(); setOrb('','Idle'); setTask('Ready.'); addMsg('bot','আসসালামু আলাইকুম! আমি Kobita AI। আমি তোমার ব্যক্তিগত AI সহকারী। Settings থেকে নাম, personality, voice ঠিক করতে পারো।'); loadSystemInfo(); loadPlugins(); })();
+
 </script>
 </body>
 </html>

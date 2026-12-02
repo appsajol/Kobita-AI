@@ -15,7 +15,18 @@ class Db {
     this.db.exec(`CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, content TEXT, tags TEXT, ts INTEGER)`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS conversations (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, ts INTEGER)`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER, role TEXT, content TEXT, ts INTEGER)`);
+    this.db.exec(`CREATE TABLE IF NOT EXISTS plugins (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, version TEXT, description TEXT, permissions TEXT, enabled INTEGER DEFAULT 0, source TEXT, installedAt INTEGER)`);
   }
+
+  listPlugins() { return this.db.prepare('SELECT * FROM plugins ORDER BY id DESC').all(); }
+  addPlugin(p={}) {
+    const name=String(p.name||'').trim(); if(!name) return null;
+    const info=this.db.prepare('INSERT INTO plugins(name,version,description,permissions,enabled,source,installedAt) VALUES(?,?,?,?,?,?,?)')
+      .run(name,String(p.version||'0.0.0'),String(p.description||''),String(p.permissions||''),p.enabled?1:0,String(p.source||'local'),Date.now());
+    return info.lastInsertRowid;
+  }
+  setPluginEnabled(id, enabled) { this.db.prepare('UPDATE plugins SET enabled=? WHERE id=?').run(enabled?1:0, Number(id)); }
+  removePlugin(id) { this.db.prepare('DELETE FROM plugins WHERE id=?').run(Number(id)); }
 
   getSetting(key, fallback = null) {
     const r = this.db.prepare('SELECT value FROM settings WHERE key=?').get(key);

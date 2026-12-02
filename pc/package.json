@@ -9,7 +9,9 @@
   "scripts": {
     "start": "electron .",
     "postinstall": "electron-builder install-app-deps",
-    "dist": "electron-builder --win nsis --x64 --publish never"
+    "dist": "electron-builder --win nsis --x64 --publish never",
+    "lint": "node --check main.js && node --check preload.js && node --check db.js && node --check brain.js",
+    "test": "node --check main.js && node --check preload.js && node --check db.js && node --check brain.js"
   },
   "dependencies": {
     "better-sqlite3": "^11.5.0",

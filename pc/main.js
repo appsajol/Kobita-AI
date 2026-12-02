@@ -14,6 +14,15 @@ let worker;
 let cloud = { enabled: false, baseUrl: 'https://api.openai.com/v1', apiKey: '', model: 'gpt-4o-mini' };
 let pttDown = false;
 
+function log(...args) {
+  try {
+    const line = `[${new Date().toISOString()}] ${args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ')}\n`;
+    fs.appendFileSync(path.join(app.getPath('userData'), 'kobita.log'), line, 'utf8');
+  } catch (_) {}
+}
+process.on('uncaughtException', (e) => log('uncaughtException', e?.stack || e));
+process.on('unhandledRejection', (e) => log('unhandledRejection', e?.stack || e));
+
 function cloudPath() { return path.join(app.getPath('userData'), 'cloud.json'); }
 function loadCloud() {
   try { cloud = { ...cloud, ...JSON.parse(fs.readFileSync(cloudPath(), 'utf8')) }; } catch (_) {}
@@ -129,43 +138,93 @@ function registerPtt() {
   } catch (_) {}
 }
 
+async const ALLOWED_APPS = new Map([
+  ['notepad', 'notepad.exe'],
+  ['notepad.exe', 'notepad.exe'],
+  ['calculator', 'calc.exe'],
+  ['calc', 'calc.exe'],
+  ['calc.exe', 'calc.exe'],
+  ['explorer', 'explorer.exe'],
+  ['explorer.exe', 'explorer.exe'],
+  ['cmd', 'cmd.exe'],
+  ['powershell', 'powershell.exe'],
+  ['chrome', 'chrome.exe'],
+  ['msedge', 'msedge.exe'],
+  ['edge', 'msedge.exe'],
+]);
+
+function isSafeHttpUrl(value) {
+  try { const u = new URL(String(value)); return u.protocol === 'http:' || u.protocol === 'https:'; } catch { return false; }
+}
+function permittedRoots() {
+  return [app.getPath('documents'), app.getPath('desktop'), app.getPath('downloads'), app.getPath('userData')].map(p => path.resolve(p).toLowerCase());
+}
+function isPermittedPath(target) {
+  const resolved = path.resolve(String(target || ''));
+  const low = resolved.toLowerCase();
+  return permittedRoots().some(r => low === r || low.startsWith(r + path.sep));
+}
+
 async function runAgentAction(payload = {}) {
-  const action = String(payload.action || '');
-  const arg = String(payload.arg || '').trim();
-  const dangerous = ['delete', 'format', 'shutdown', 'rm', 'rmdir', 'del'];
-  if (dangerous.some(d => action.includes(d) || arg.toLowerCase().includes(d))) {
-    return { ok:false, message:'Blocked: dangerous action requires explicit manual confirmation outside AI auto-execution.' };
+  const action = String(payload?.action || '');
+  const arg = String(payload?.arg || '').trim();
+  const dangerous = ['delete', 'format', 'shutdown', 'rm ', 'rmdir', 'del ', 'remove-item', 'format-volume'];
+  const lowerArg = arg.toLowerCase();
+  if (dangerous.some(d => action.toLowerCase().includes(d) || lowerArg.includes(d))) {
+    return { ok:false, message:'Blocked: potentially dangerous action. Please perform it manually.' };
   }
   try {
     if (action === 'openApp') {
       if (!arg) return { ok:false, message:'No app specified' };
-      spawn('cmd.exe', ['/c', 'start', '', arg], { detached:true, stdio:'ignore' }).unref();
-      return { ok:true, message:`Opened ${arg}` };
+      const key = arg.toLowerCase();
+      if (key === 'chrome' || key === 'browser' || key === 'default browser') {
+        await shell.openExternal('https://www.google.com');
+        return { ok:true, message:'Opened browser' };
+      }
+      const exe = ALLOWED_APPS.get(key);
+      if (!exe) return { ok:false, message:'App not in allowed list. Allowed: notepad, calculator, explorer, chrome/browser, edge, powershell, cmd.' };
+      const p = spawn(exe, [], { detached:true, stdio:'ignore', shell:false });
+      p.on('error', () => {});
+      p.unref();
+      return { ok:true, message:`Opened ${exe}` };
     }
     if (action === 'openFolder') {
       if (!arg) return { ok:false, message:'No folder specified' };
       let target = arg;
-      if (arg.toLowerCase() === 'documents') target = app.getPath('documents');
-      if (arg.toLowerCase() === 'desktop') target = app.getPath('desktop');
-      if (arg.toLowerCase() === 'downloads') target = app.getPath('downloads');
-      await shell.openPath(target);
+      const alias = arg.toLowerCase();
+      if (alias === 'documents') target = app.getPath('documents');
+      if (alias === 'desktop') target = app.getPath('desktop');
+      if (alias === 'downloads') target = app.getPath('downloads');
+      if (!isPermittedPath(target)) return { ok:false, message:'Folder outside permitted directories.' };
+      const err = await shell.openPath(target);
+      if (err) return { ok:false, message: err };
       return { ok:true, message:`Opened folder ${target}` };
     }
     if (action === 'openUrl') {
       if (!arg) return { ok:false, message:'No URL specified' };
-      shell.openExternal(arg);
+      if (!isSafeHttpUrl(arg)) return { ok:false, message:'Only http/https URLs are allowed.' };
+      await shell.openExternal(arg);
       return { ok:true, message:`Opened ${arg}` };
     }
     if (action === 'createTextFile') {
       const target = arg || path.join(app.getPath('documents'), 'kobita-note.txt');
+      if (!isPermittedPath(target)) return { ok:false, message:'File path outside permitted directories.' };
+      if (fs.existsSync(target) && !payload?.overwrite) return { ok:false, message:'File already exists. Overwrite not allowed without explicit confirmation.' };
       fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, String(payload.content || ''), 'utf8');
+      fs.writeFileSync(target, String(payload?.content || ''), 'utf8');
       return { ok:true, message:`Created ${target}` };
     }
     if (action === 'readFile') {
       if (!arg) return { ok:false, message:'No file specified' };
+      if (!isPermittedPath(arg)) return { ok:false, message:'File outside permitted directories.' };
       const text = fs.readFileSync(arg, 'utf8');
       return { ok:true, message:text.slice(0, 4000) };
+    }
+    if (action === 'listFiles') {
+      const base = arg || app.getPath('documents');
+      if (!isPermittedPath(base)) return { ok:false, message:'Folder outside permitted directories.' };
+      const items = fs.readdirSync(base, { withFileTypes: true }).slice(0, 100).map(d => (d.isDirectory() ? '[D] ' : '[F] ') + d.name);
+      return { ok:true, message: items.join('\n') || '(empty)' };
     }
     return { ok:false, message:'Unsupported action' };
   } catch (e) {
@@ -300,6 +359,34 @@ app.whenReady().then(() => {
   ipcMain.handle('kobita:toggleFloat', (_e, show) => { if (show) createFloatWindow().show(); else if (floatWin && !floatWin.isDestroyed()) floatWin.hide(); db.setSetting('floatEnabled', show ? 'true':'false'); return true; });
   ipcMain.handle('kobita:agentAction', async (_e, payload) => runAgentAction(payload));
   ipcMain.handle('kobita:setFloatIgnoreMouse', (_e, ignore) => { if (floatWin && !floatWin.isDestroyed()) floatWin.setIgnoreMouseEvents(!!ignore, { forward: true }); });
+  ipcMain.handle('kobita:systemInfo', async () => {
+    const os = require('os');
+    let disk = { free: null, total: null };
+    try {
+      if (process.platform === 'win32') {
+        const { execFileSync } = require('child_process');
+        const out = execFileSync('powershell.exe', ['-NoProfile','-Command','Get-PSDrive -Name C | Select-Object Used,Free | ConvertTo-Json -Compress'], { encoding:'utf8', timeout:5000 });
+        const j = JSON.parse(out); disk = { free: j.Free, total: (j.Used||0)+(j.Free||0) };
+      }
+    } catch (_) {}
+    let battery = { available:false };
+    try {
+      if (process.platform === 'win32') {
+        const { execFileSync } = require('child_process');
+        const out = execFileSync('powershell.exe', ['-NoProfile','-Command','Get-CimInstance Win32_Battery | Select-Object EstimatedChargeRemaining,BatteryStatus | ConvertTo-Json -Compress'], { encoding:'utf8', timeout:5000 });
+        if (out && out.trim()) { const j=JSON.parse(out); const b=Array.isArray(j)?j[0]:j; battery={available:true, percent:b.EstimatedChargeRemaining, status:b.BatteryStatus}; }
+      }
+    } catch (_) {}
+    return {
+      platform: process.platform, release: os.release(), arch: os.arch(), hostname: os.hostname(),
+      cpus: os.cpus()?.length || 0, cpuModel: os.cpus()?.[0]?.model || '',
+      totalMem: os.totalmem(), freeMem: os.freemem(),
+      uptime: os.uptime(), disk, battery, appVersion: app.getVersion(),
+    };
+  });
+  ipcMain.handle('kobita:plugins:list', () => db.listPlugins());
+  ipcMain.handle('kobita:plugins:setEnabled', (_e, {id, enabled}) => { db.setPluginEnabled(Number(id), !!enabled); return db.listPlugins(); });
+  ipcMain.handle('kobita:plugins:remove', (_e, id) => { db.removePlugin(Number(id)); return db.listPlugins(); });
   ipcMain.handle('kobita:readPages', async (_e, { book, files }) => {
     const safeBook = String(book || 'book').trim() || 'book';
     const paths = Array.isArray(files) ? files : [];

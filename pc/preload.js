@@ -21,6 +21,10 @@ contextBridge.exposeInMainWorld('kobita', {
   showMain: () => ipcRenderer.invoke('kobita:showMain'),
   toggleFloat: (show) => ipcRenderer.invoke('kobita:toggleFloat', show),
   agentAction: (payload) => ipcRenderer.invoke('kobita:agentAction', payload),
+  systemInfo: () => ipcRenderer.invoke('kobita:systemInfo'),
+  pluginsList: () => ipcRenderer.invoke('kobita:plugins:list'),
+  pluginsSetEnabled: (id, enabled) => ipcRenderer.invoke('kobita:plugins:setEnabled', { id, enabled }),
+  pluginsRemove: (id) => ipcRenderer.invoke('kobita:plugins:remove', id),
   onOcrProgress: (fn) => ipcRenderer.on('kobita:ocrProgress', (_e, data) => fn(data)),
   onPtt: (fn) => ipcRenderer.on('kobita:ptt', (_e, data) => fn(data)),
 });
