@@ -11,6 +11,65 @@ class Db {
     this.db.exec(`CREATE TABLE IF NOT EXISTS learned (id INTEGER PRIMARY KEY AUTOINCREMENT, prompt TEXT, reply TEXT, score INTEGER DEFAULT 1)`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, who TEXT, msg TEXT, ts INTEGER)`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS chunks (id INTEGER PRIMARY KEY AUTOINCREMENT, book TEXT, page INTEGER, text TEXT)`);
+    this.db.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`);
+    this.db.exec(`CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, content TEXT, tags TEXT, ts INTEGER)`);
+    this.db.exec(`CREATE TABLE IF NOT EXISTS conversations (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, ts INTEGER)`);
+    this.db.exec(`CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER, role TEXT, content TEXT, ts INTEGER)`);
+  }
+
+  getSetting(key, fallback = null) {
+    const r = this.db.prepare('SELECT value FROM settings WHERE key=?').get(key);
+    return r ? r.value : fallback;
+  }
+  setSetting(key, value) {
+    this.db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value));
+  }
+  getSettings() {
+    const rows = this.db.prepare('SELECT key,value FROM settings').all();
+    const o = {}; for (const r of rows) o[r.key] = r.value; return o;
+  }
+
+  addMemory(kind, content, tags='') {
+    const c = String(content||'').trim(); if (!c) return null;
+    const k = String(kind||'note').trim();
+    const existing = this.db.prepare('SELECT id FROM memories WHERE kind=? AND content=?').get(k,c);
+    if (existing) { this.db.prepare('UPDATE memories SET ts=? WHERE id=?').run(Date.now(), existing.id); return existing.id; }
+    const info = this.db.prepare('INSERT INTO memories(kind,content,tags,ts) VALUES(?,?,?,?)').run(k,c,String(tags||''),Date.now());
+    return info.lastInsertRowid;
+  }
+  listMemories(q='', limit=200) {
+    if (q && String(q).trim()) {
+      const like = `%${String(q).trim()}%`;
+      return this.db.prepare('SELECT * FROM memories WHERE content LIKE ? OR kind LIKE ? OR tags LIKE ? ORDER BY ts DESC LIMIT ?').all(like,like,like,limit);
+    }
+    return this.db.prepare('SELECT * FROM memories ORDER BY ts DESC LIMIT ?').all(limit);
+  }
+  updateMemory(id, content) { this.db.prepare('UPDATE memories SET content=?, ts=? WHERE id=?').run(String(content||'').trim(), Date.now(), id); }
+  deleteMemory(id) { this.db.prepare('DELETE FROM memories WHERE id=?').run(id); }
+  exportMemories() { return this.listMemories('', 10000); }
+  importMemories(items=[]) {
+    const ins = this.db.prepare('INSERT INTO memories(kind,content,tags,ts) VALUES(?,?,?,?)');
+    const tx = this.db.transaction((arr)=>{ for(const m of arr){ if(m&&m.content) ins.run(m.kind||'note', String(m.content), String(m.tags||''), Number(m.ts)||Date.now()); }});
+    tx(Array.isArray(items)?items:[]);
+  }
+
+  ensureConversation(title='New Chat') {
+    let id = this.getSetting('currentConversationId', null);
+    if (id) { const r=this.db.prepare('SELECT id FROM conversations WHERE id=?').get(Number(id)); if(r) return Number(id); }
+    const info = this.db.prepare('INSERT INTO conversations(title,ts) VALUES(?,?)').run(title, Date.now());
+    this.setSetting('currentConversationId', info.lastInsertRowid);
+    return info.lastInsertRowid;
+  }
+  newConversation(title='New Chat') {
+    const info = this.db.prepare('INSERT INTO conversations(title,ts) VALUES(?,?)').run(title, Date.now());
+    this.setSetting('currentConversationId', info.lastInsertRowid);
+    return info.lastInsertRowid;
+  }
+  listConversations(limit=50) { return this.db.prepare('SELECT * FROM conversations ORDER BY ts DESC LIMIT ?').all(limit); }
+  getMessages(conversationId, limit=200) { return this.db.prepare('SELECT * FROM messages WHERE conversation_id=? ORDER BY id ASC LIMIT ?').all(conversationId, limit); }
+  addMessage(conversationId, role, content) {
+    this.db.prepare('INSERT INTO messages(conversation_id,role,content,ts) VALUES(?,?,?,?)').run(conversationId, role, String(content||''), Date.now());
+    this.db.prepare('UPDATE conversations SET ts=? WHERE id=?').run(Date.now(), conversationId);
   }
 
   addLearned(prompt, reply) {

@@ -3,271 +3,209 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kobita</title>
+  <title>Kobita AI</title>
   <style>
-    :root { --bg:#f4f7f5; --card:#ffffff; --line:#d9e3dc; --text:#17211b; --muted:#5f6f66; --accent:#1f7a55; --accent2:#e8f3ee; --user:#dff0d8; --bot:#eceff1; }
-    * { box-sizing: border-box; }
-    body { margin:0; font-family: "Nirmala UI", "Segoe UI", sans-serif; background:linear-gradient(180deg,#eef5f1,#f7faf8); color:var(--text); }
-    .app { max-width:1100px; margin:0 auto; padding:18px; height:100vh; display:flex; flex-direction:column; gap:12px; }
-    .top { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px 18px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
-    h1 { margin:0; font-size:30px; letter-spacing:.3px; }
-    .sub { color:var(--muted); font-size:13px; }
-    .stats { font-size:13px; color:var(--muted); white-space:nowrap; }
-    .chat { flex:1; overflow:auto; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; }
-    .msg { max-width:78%; padding:10px 12px; border-radius:14px; margin:8px 0; white-space:pre-wrap; line-height:1.45; font-size:15px; }
-    .me { margin-left:auto; background:var(--user); }
-    .bot { margin-right:auto; background:var(--bot); }
-    .controls { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px; display:flex; flex-direction:column; gap:10px; }
-    .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-    button, select, input[type=text], input[type=password] { font:inherit; }
-    button { border:1px solid var(--line); background:#fff; color:var(--text); padding:9px 12px; border-radius:10px; cursor:pointer; }
-    button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
-    button:disabled { opacity:.55; cursor:not-allowed; }
-    .mic { width:72px; height:72px; border-radius:50%; border:none; font-weight:700; color:#fff; background:#607D8B; box-shadow:0 6px 18px rgba(0,0,0,.08); }
-    .mic.listening { background:#d93025; transform:scale(1.04); }
-    .mic.speaking { background:#1f8f4e; }
-    .status { color:var(--muted); font-size:14px; min-height:22px; }
-    .input { flex:1; min-width:240px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
-    .hint { font-size:12px; color:var(--muted); }
+    :root{--bg:#09111f;--bg2:#101b2f;--card:#121d32cc;--line:#28405f;--text:#eaf2ff;--muted:#9fb0c9;--accent:#53d6b0;--accent2:#6aa8ff;--danger:#ff7b7b;--user:#1f6feb;--bot:#18243c}
+    *{box-sizing:border-box} body{margin:0;font-family:"Nirmala UI","Segoe UI",sans-serif;background:radial-gradient(circle at top,#162944,#09111f 55%);color:var(--text)}
+    button,input,select,textarea{font:inherit} button{background:#182842;color:var(--text);border:1px solid var(--line);padding:8px 10px;border-radius:10px;cursor:pointer} button.primary{background:linear-gradient(135deg,#2ab88d,#4f8cff);border:none;color:#041018;font-weight:700} button.danger{border-color:#6b2d2d;color:#ffd2d2}
+    .app{display:grid;grid-template-columns:260px 1fr 280px;height:100vh;gap:10px;padding:10px} .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(10px);min-height:0}
+    .left,.right{padding:12px;display:flex;flex-direction:column;gap:10px;overflow:auto} .center{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+    .brand{font-size:28px;font-weight:800;letter-spacing:.5px}.small{color:var(--muted);font-size:12px}
+    .nav button,.list button{width:100%;text-align:left;margin-bottom:6px}.list{overflow:auto;max-height:28vh}
+    .hero{padding:14px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:220px 1fr;gap:14px;align-items:center}
+    .orbWrap{display:flex;flex-direction:column;align-items:center;gap:8px}.orb{width:150px;height:150px;border-radius:50%;position:relative;background:radial-gradient(circle at 35% 30%,#b8ffee,#53d6b0 40%,#204766 75%);box-shadow:0 0 40px rgba(83,214,176,.45);animation:float 4s ease-in-out infinite}
+    .orb::before,.orb::after{content:"";position:absolute;inset:-12px;border-radius:50%;border:1px solid rgba(140,220,255,.25)} .orb::after{inset:-24px;animation:spin 10s linear infinite;border-style:dashed}
+    .orb.listening{background:radial-gradient(circle at 35% 30%,#ffd4d4,#ff7676 40%,#5a1f2d 75%);box-shadow:0 0 45px rgba(255,118,118,.55)}
+    .orb.thinking{background:radial-gradient(circle at 35% 30%,#ffe9b8,#ffb347 40%,#5a3a1f 75%);box-shadow:0 0 45px rgba(255,179,71,.45)}
+    .orb.speaking{background:radial-gradient(circle at 35% 30%,#c9ffe9,#5fe3a1 40%,#1e5a45 75%);box-shadow:0 0 50px rgba(95,227,161,.55);transform:scale(1.03)}
+    @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}} @keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+    .statusLine{font-size:14px;color:#d7e6ff}.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{font-size:12px;padding:4px 8px;border-radius:999px;background:#162740;border:1px solid var(--line);color:var(--muted)}
+    .chat{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}.msg{max-width:78%;padding:10px 12px;border-radius:14px;white-space:pre-wrap;line-height:1.45}.me{align-self:flex-end;background:linear-gradient(135deg,#2a72d8,#1f5bb3)} .bot{align-self:flex-start;background:var(--bot);border:1px solid #223552}
+    .composer{padding:12px;border-top:1px solid var(--line);display:flex;gap:8px}.composer input{flex:1;background:#0f192b;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px}
+    .section{border:1px solid var(--line);border-radius:12px;padding:10px;background:#0e182aa8}.section h3{margin:0 0 8px 0;font-size:14px;color:#dce9ff}
+    .field{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}.field input,.field select,.field textarea{background:#0f192b;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px}
+    .mem{border:1px solid #233754;border-radius:10px;padding:8px;margin-bottom:8px;background:#101c30}.mem .meta{font-size:11px;color:var(--muted);margin-bottom:4px}.row{display:flex;gap:6px;flex-wrap:wrap}
+    .hidden{display:none!important} .topbar{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+    @media (max-width:1200px){.app{grid-template-columns:240px 1fr}.right{display:none}}
   </style>
 </head>
 <body>
-  <div class="app">
-    <div class="top">
-      <div><h1>Kobita</h1><div class="sub">Windows 10 - Talk, learn, and read book pages. Voice uses Windows speech; Cloud AI optional.</div></div>
-      <div class="stats" id="stats">শিখেছি: 0 | বইয়ের পাতা: 0</div>
+<div class="app">
+  <aside class="panel left">
+    <div class="brand">Kobita AI</div>
+    <div class="small">Local-first personal AI companion</div>
+    <div class="nav">
+      <button id="newChatBtn">+ New Chat</button>
+      <button id="showChatBtn">Chat</button>
+      <button id="showMemoryBtn">Memory</button>
+      <button id="showSettingsBtn">Settings</button>
+      <button id="toggleFloatBtn">Floating Character: Off</button>
     </div>
-    <div class="chat" id="chat"></div>
-    <div class="controls">
+    <div class="section"><h3>Conversations</h3><div id="convList" class="list"></div></div>
+    <div class="section"><h3>Quick Skills</h3>
       <div class="row">
-        <button id="mic" class="mic">মাইক</button>
-        <div>
-          <div class="status" id="state">মাইক চাপো বা লিখে পাঠাও</div>
-          <div class="hint" id="hint">Continuous voice: turn on "কথোপকথন", then speak. Mic stops while AI speaks to avoid feedback.</div>
+        <button id="openNotepad">Open Notepad</button>
+        <button id="openDocs">Open Documents</button>
+      </div>
+      <div class="small">Computer actions require user confirmation.</div>
+    </div>
+  </aside>
+
+  <main class="panel center">
+    <div class="topbar"><div><strong id="charNameTitle">Kobita</strong> <span class="small" id="personaTitle">Personal Assistant</span></div><div class="small" id="pttStatus">PTT: Ctrl+Space</div></div>
+    <div class="hero">
+      <div class="orbWrap">
+        <div id="orb" class="orb"></div>
+        <div id="statusText" class="statusLine">Idle</div>
+        <div class="chips"><span class="chip" id="langChip">BN/EN</span><span class="chip" id="voiceChip">Voice: female</span><span class="chip" id="memChip">Memory: on</span></div>
+      </div>
+      <div>
+        <div id="taskPanel" class="section"><h3>Live Task</h3><div id="taskText" class="small">Ready.</div></div>
+        <div class="row" style="margin-top:10px">
+          <button id="micBtn" class="primary">Mic</button>
+          <button id="talkBtn">Conversation: Off</button>
+          <button id="stopBtn">Stop</button>
+          <button id="langBtn">Language: BN/EN</button>
         </div>
-      </div>
-      <div class="row">
-        <button id="talk">কথোপকথন: বন্ধ</button>
-        <button id="lang">ভাষা: বাংলা</button>
-        <button id="photo">ছবি/বই</button>
-        <button id="cloud">Cloud: বন্ধ</button>
-        <input id="book" class="input" type="text" placeholder="বইয়ের নাম / Book name" style="max-width:260px" />
-      </div>
-      <div class="row" id="cloudPanel" style="display:none;width:100%">
-        <input id="cloudBase" class="input" type="text" placeholder="Base URL https://api.openai.com/v1" style="min-width:220px" />
-        <input id="cloudKey" class="input" type="password" placeholder="API Key" style="min-width:220px" />
-        <input id="cloudModel" class="input" type="text" placeholder="Model gpt-4o-mini" style="max-width:220px" />
-        <label style="font-size:13px;color:#5f6f66"><input id="cloudEnabled" type="checkbox" /> Enable</label>
-        <button id="cloudSave" class="primary">Save Cloud</button>
-      </div>
-      <div class="row">
-        <input id="input" class="input" type="text" placeholder="লেখো / Type here" />
-        <button id="send" class="primary">পাঠাও</button>
+        <div class="small" style="margin-top:8px">Mic is used only after click/PTT. Voice uses system/Web Speech available on Windows. Cloud AI is optional.</div>
       </div>
     </div>
-  </div>
+
+    <div id="chatView" class="chat"></div>
+
+    <div id="memoryView" class="chat hidden">
+      <div class="section"><h3>Memory Dashboard</h3>
+        <div class="row"><input id="memSearch" class="input" style="flex:1;background:#0f192b;color:#fff;border:1px solid var(--line);border-radius:8px;padding:8px" placeholder="Search memories..." /><button id="memRefresh">Search</button></div>
+        <div class="row" style="margin-top:8px"><input id="memNew" style="flex:1;background:#0f192b;color:#fff;border:1px solid var(--line);border-radius:8px;padding:8px" placeholder="Add memory..." /><button id="memAdd">Add</button></div>
+        <div class="row" style="margin-top:8px"><button id="memExport">Export</button><button id="memImport">Import</button><button id="memPause">Pause Memory</button></div>
+      </div>
+      <div id="memList"></div>
+    </div>
+
+    <div id="settingsView" class="chat hidden">
+      <div class="section"><h3>Character & Personality</h3>
+        <div class="field"><label>User name</label><input id="setUserName" /></div>
+        <div class="field"><label>AI name</label><input id="setAiName" /></div>
+        <div class="field"><label>Personality</label><select id="setPersona"><option>Personal Assistant</option><option>Best Friend</option><option>Mentor</option><option>Teacher</option><option>Professional Assistant</option><option>Jarvis-style AI</option><option>Custom Personality</option></select></div>
+        <div class="field"><label>Style</label><select id="setStyle"><option value="friendly">Friendly</option><option value="formal">Formal</option><option value="informal">Informal</option></select></div>
+        <div class="field"><label>Preferred language</label><select id="setLang"><option value="auto">Auto (BN/EN)</option><option value="bn-BD">Bengali</option><option value="en-US">English</option></select></div>
+        <div class="field"><label>Voice preference</label><select id="setVoice"><option value="female">Female</option><option value="male">Male</option><option value="auto">Auto</option></select></div>
+        <div class="field"><label>Push-to-talk shortcut</label><input id="setPtt" placeholder="CommandOrControl+Space" /></div>
+        <label><input type="checkbox" id="setPttEnabled" /> Enable Push-to-Talk</label><br/>
+        <label><input type="checkbox" id="setFloatEnabled" /> Show floating desktop character</label><br/>
+        <label><input type="checkbox" id="setMemoryEnabled" /> Enable automatic memory</label>
+        <div class="row" style="margin-top:8px"><button id="saveSettings" class="primary">Save Settings</button></div>
+      </div>
+      <div class="section"><h3>Cloud AI (Optional)</h3>
+        <div class="field"><label>Base URL</label><input id="cloudBase" placeholder="https://api.openai.com/v1" /></div>
+        <div class="field"><label>API Key</label><input id="cloudKey" type="password" /></div>
+        <div class="field"><label>Model</label><input id="cloudModel" placeholder="gpt-4o-mini" /></div>
+        <label><input type="checkbox" id="cloudEnabled" /> Enable Cloud AI</label>
+        <div class="row" style="margin-top:8px"><button id="saveCloud">Save Cloud</button></div>
+      </div>
+    </div>
+
+    <div class="composer">
+      <input id="input" placeholder="লেখো / Type here..." />
+      <button id="sendBtn" class="primary">Send</button>
+    </div>
+  </main>
+
+  <aside class="panel right">
+    <div class="section"><h3>Character</h3><div id="charInfo" class="small"></div></div>
+    <div class="section"><h3>Memory</h3><div id="memInfo" class="small"></div></div>
+    <div class="section"><h3>Computer Control</h3>
+      <div class="field"><input id="agentArg" placeholder="App/folder/url/file path" /></div>
+      <div class="row">
+        <button id="actOpenApp">Open App</button>
+        <button id="actOpenFolder">Open Folder</button>
+        <button id="actOpenUrl">Open URL</button>
+      </div>
+      <div class="small" style="margin-top:8px">Actions require confirmation. Dangerous actions blocked.</div>
+      <div id="agentOut" class="small" style="margin-top:8px"></div>
+    </div>
+  </aside>
+</div>
 <script>
-const chat = document.getElementById('chat');
-const input = document.getElementById('input');
-const stats = document.getElementById('stats');
-const stateEl = document.getElementById('state');
-const micBtn = document.getElementById('mic');
-const talkBtn = document.getElementById('talk');
-const langBtn = document.getElementById('lang');
-const photoBtn = document.getElementById('photo');
-const cloudBtn = document.getElementById('cloud');
-const cloudPanel = document.getElementById('cloudPanel');
-const cloudBase = document.getElementById('cloudBase');
-const cloudKey = document.getElementById('cloudKey');
-const cloudModel = document.getElementById('cloudModel');
-const cloudEnabled = document.getElementById('cloudEnabled');
-const cloudSave = document.getElementById('cloudSave');
-const bookInput = document.getElementById('book');
-let voiceLang = 'bn-BD';
-let conversation = false;
-let listening = false;
-let speaking = false;
-let rec = null;
-let restartTimer = null;
-let startingListen = false;
+const $ = (id)=>document.getElementById(id);
+const chatView=$('chatView'), memoryView=$('memoryView'), settingsView=$('settingsView');
+const orb=$('orb'), statusText=$('statusText'), taskText=$('taskText');
+let state={settings:{},messages:[],conversations:[],memories:[]};
+let listening=false,speaking=false,conversation=false,rec=null,voiceLang='bn-BD',restartTimer=null;
 
-function addBubble(text, mine) {
-  const d = document.createElement('div');
-  d.className = 'msg ' + (mine ? 'me' : 'bot');
-  d.textContent = text;
-  chat.appendChild(d);
-  chat.scrollTop = chat.scrollHeight;
-}
-async function refreshStats() {
-  const s = await window.kobita.stats();
-  stats.textContent = 'শিখেছি: ' + s.learned + '  |  বইয়ের পাতা: ' + s.pages;
-}
-function isBangla(s) { return /[\u0980-\u09FF]/.test(s); }
+function setTask(t){ taskText.textContent=t; }
+function setOrb(mode,text){ orb.className='orb '+(mode||''); statusText.textContent=text; }
+function addMsg(role,content){ const d=document.createElement('div'); d.className='msg '+(role==='user'?'me':'bot'); d.textContent=content; chatView.appendChild(d); chatView.scrollTop=chatView.scrollHeight; }
+function showView(v){ chatView.classList.toggle('hidden',v!=='chat'); memoryView.classList.toggle('hidden',v!=='memory'); settingsView.classList.toggle('hidden',v!=='settings'); if(v==='memory') loadMemories(); }
 
-let cachedVoices = [];
-function refreshVoices() {
-  if (!('speechSynthesis' in window)) return;
-  cachedVoices = window.speechSynthesis.getVoices() || [];
+async function loadState(){ state = await window.kobita.getState(); applyState(); }
+function applyState(){
+  const s=state.settings||{};
+  $('charNameTitle').textContent=s.aiName||'Kobita'; $('personaTitle').textContent=s.persona||'Personal Assistant';
+  $('setUserName').value=s.userName||''; $('setAiName').value=s.aiName||'Kobita'; $('setPersona').value=s.persona||'Personal Assistant'; $('setStyle').value=s.style||'friendly';
+  $('setLang').value=s.preferredLang||'auto'; $('setVoice').value=s.voicePref||'female'; $('setPtt').value=s.pttShortcut||'CommandOrControl+Space';
+  $('setPttEnabled').checked=s.pttEnabled!=='false'; $('setFloatEnabled').checked=s.floatEnabled==='true'; $('setMemoryEnabled').checked=s.memoryEnabled!=='false';
+  $('pttStatus').textContent='PTT: '+($('setPtt').value||'Ctrl+Space'); $('toggleFloatBtn').textContent='Floating Character: '+($('setFloatEnabled').checked?'On':'Off');
+  $('charInfo').textContent=`Name: ${$('setAiName').value}\nPersona: ${$('setPersona').value}\nStyle: ${$('setStyle').value}\nVoice: ${$('setVoice').value}`;
+  $('memInfo').textContent=`Memories: ${(state.memories||[]).length}\nAuto memory: ${$('setMemoryEnabled').checked?'on':'off'}`;
+  $('memChip').textContent='Memory: '+($('setMemoryEnabled').checked?'on':'off'); $('voiceChip').textContent='Voice: '+$('setVoice').value;
+  chatView.innerHTML=''; for(const m of (state.messages||[])) addMsg(m.role==='user'?'user':'bot', m.content);
+  renderConvs(); renderMemories(state.memories||[]); loadCloud();
 }
-if ('speechSynthesis' in window) {
-  refreshVoices();
-  window.speechSynthesis.onvoiceschanged = refreshVoices;
-}
-function pickFemaleVoice(lang) {
-  refreshVoices();
-  const base = String(lang || '').toLowerCase().split('-')[0];
-  const voices = cachedVoices.filter(v => String(v.lang || '').toLowerCase().startsWith(base));
-  const pool = voices.length ? voices : cachedVoices;
-  const female = pool.find(v => /female|zira|samantha|aria|jenny|nabanita|kalpana|hazel|susan|eva|heera|swara/i.test((v.name||'') + ' ' + (v.voiceURI||'')));
-  return female || pool.find(v => String(v.lang || '').toLowerCase().startsWith(base)) || pool[0] || null;
-}
-function speak(text) {
-  return new Promise((resolve) => {
-    if (!('speechSynthesis' in window)) return resolve();
-    try { window.speechSynthesis.cancel(); } catch (_) {}
-    refreshVoices();
-    const u = new SpeechSynthesisUtterance(text);
-    const lang = isBangla(text) ? 'bn-BD' : 'en-US';
-    u.lang = lang;
-    const v = pickFemaleVoice(lang);
-    if (v) u.voice = v;
-    u.pitch = 1.05;
-    u.rate = 0.95;
-    speaking = true; micBtn.classList.add('speaking'); stateEl.textContent = 'বলছি...';
-    u.onend = () => { speaking = false; micBtn.classList.remove('speaking'); resolve(); };
-    u.onerror = () => { speaking = false; micBtn.classList.remove('speaking'); resolve(); };
-    window.speechSynthesis.speak(u);
-  });
-}
+function renderConvs(){ const el=$('convList'); el.innerHTML=''; for(const c of (state.conversations||[])){ const b=document.createElement('button'); b.textContent=(c.title||'Chat')+' #'+c.id; b.onclick=async()=>{ state.messages=await window.kobita.openConversation(c.id); chatView.innerHTML=''; for(const m of state.messages) addMsg(m.role==='user'?'user':'bot', m.content); showView('chat'); }; el.appendChild(b);} }
+function renderMemories(items){ const el=$('memList'); el.innerHTML=''; for(const m of items){ const d=document.createElement('div'); d.className='mem'; d.innerHTML=`<div class="meta">#${m.id} ${m.kind} ${new Date(m.ts).toLocaleString()}</div><div class="content"></div><div class="row" style="margin-top:6px"><button data-a="edit">Edit</button><button data-a="del" class="danger">Delete</button></div>`; d.querySelector('.content').textContent=m.content; d.querySelector('[data-a=edit]').onclick=async()=>{ const nv=prompt('Edit memory', m.content); if(nv==null) return; state.memories=await window.kobita.updateMemory(m.id,nv); renderMemories(state.memories); $('memInfo').textContent=`Memories: ${state.memories.length}\nAuto memory: ${$('setMemoryEnabled').checked?'on':'off'}`; }; d.querySelector('[data-a=del]').onclick=async()=>{ if(!confirm('Delete this memory?')) return; state.memories=await window.kobita.deleteMemory(m.id); renderMemories(state.memories); $('memInfo').textContent=`Memories: ${state.memories.length}\nAuto memory: ${$('setMemoryEnabled').checked?'on':'off'}`; }; el.appendChild(d);} }
 
-async function handleText(text, fromVoice) {
-  const t = String(text || '').trim();
-  if (!t) return;
-  addBubble(t, true);
-  stateEl.textContent = 'ভাবছি...';
-  const r = await window.kobita.reply(t);
-  await refreshStats();
-  if (r) {
-    addBubble(r, false);
-    await speak(r.length > 450 ? r.slice(0, 450) + '...' : r);
-  }
-  if (conversation && fromVoice) scheduleListen(350);
-  else if (!listening) stateEl.textContent = 'মাইক চাপো বা লিখে পাঠাও';
-}
+function isBangla(s){return /[\u0980-\u09FF]/.test(s)}
+function pickVoice(lang){ const base=String(lang||'').toLowerCase().split('-')[0]; const vs=speechSynthesis.getVoices()||[]; const pool=vs.filter(v=>String(v.lang||'').toLowerCase().startsWith(base)); const cand=pool.length?pool:vs; const pref=$('setVoice').value; let v=null; if(pref==='female') v=cand.find(x=>/female|zira|samantha|aria|jenny|nabanita|kalpana|heera|swara/i.test((x.name||'')+' '+(x.voiceURI||''))); if(pref==='male') v=cand.find(x=>/male|david|mark|hemant|prabhat/i.test((x.name||'')+' '+(x.voiceURI||''))); return v||cand[0]||null; }
+function speak(text){ return new Promise(res=>{ if(!('speechSynthesis' in window)) return res(); try{speechSynthesis.cancel()}catch(_){ } const u=new SpeechSynthesisUtterance(text); const lang=($('setLang').value==='auto'? (isBangla(text)?'bn-BD':'en-US') : $('setLang').value); u.lang=lang; const v=pickVoice(lang); if(v) u.voice=v; u.pitch=$('setVoice').value==='male'?0.95:1.05; u.rate=0.95; speaking=true; setOrb('speaking','Speaking...'); setTask('Speaking response...'); u.onend=()=>{speaking=false; setOrb('','Idle'); setTask('Ready.'); res();}; u.onerror=()=>{speaking=false; setOrb('','Idle'); setTask('Ready.'); res();}; speechSynthesis.speak(u); }); }
 
-function setupRecognition() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return null;
-  const r = new SR();
-  r.lang = voiceLang;
-  r.interimResults = false;
-  r.continuous = false;
-  r.onstart = () => { listening = true; micBtn.classList.add('listening'); micBtn.textContent = 'শুনছি'; stateEl.textContent = 'শুনছি... আবার চাপলে বন্ধ হবে'; };
-  r.onend = () => {
-    listening = false; micBtn.classList.remove('listening'); micBtn.textContent = 'মাইক';
-    if (conversation && !speaking) scheduleListen(250);
-    else if (!speaking && stateEl.textContent.startsWith('শুনছি')) stateEl.textContent = 'মাইক চাপো বা লিখে পাঠাও';
-  };
-  r.onerror = (e) => {
-    listening = false; micBtn.classList.remove('listening'); micBtn.textContent = 'মাইক';
-    const code = e && e.error ? e.error : '';
-    if (code === 'not-allowed' || code === 'service-not-allowed') { conversation = false; talkBtn.textContent = 'কথোপকথন: বন্ধ'; stateEl.textContent = 'মাইকের অনুমতি নেই। Windows Settings > Privacy > Microphone চালু করো।'; return; }
-    if (code === 'audio-capture') { conversation = false; talkBtn.textContent = 'কথোপকথন: বন্ধ'; stateEl.textContent = 'মাইক পাওয়া যায়নি। মাইক কানেক্ট/সিলেক্ট আছে কিনা দেখো।'; return; }
-    if (code === 'no-speech') { if (conversation && !speaking) scheduleListen(200); else stateEl.textContent = 'কিছু শোনা যায়নি, আবার বলো।'; return; }
-    if (code === 'aborted') { if (!speaking && !conversation) stateEl.textContent = 'মাইক বন্ধ করা হয়েছে'; return; }
-    stateEl.textContent = 'ভয়েস শোনা যায়নি (' + code + ')। আবার চেষ্টা করো বা লিখে পাঠাও।';
-    if (conversation && !speaking) scheduleListen(500);
-  };
-  r.onresult = (e) => { const said = e.results?.[0]?.[0]?.transcript || ''; if (said) handleText(said, true); };
+async function handleText(text,fromVoice){ const t=String(text||'').trim(); if(!t) return; addMsg('user',t); setOrb('thinking','Thinking...'); setTask('Processing with local AI...'); const r=await window.kobita.reply(t); await refreshStats(); if(r){ addMsg('bot',r); await speak(r.length>500?r.slice(0,500)+'...':r); }
+  if(conversation && fromVoice) scheduleListen(300); else if(!listening){ setOrb('','Idle'); setTask('Ready.'); }
+}
+function scheduleListen(ms){ clearTimeout(restartTimer); restartTimer=setTimeout(()=>{ if(conversation&&!speaking&&!listening) startListening(); },ms); }
+function setupRec(){ const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(!SR) return null; const r=new SR(); r.lang = $('setLang').value==='auto'?voiceLang:$('setLang').value; r.interimResults=false; r.continuous=false;
+  r.onstart=()=>{ listening=true; setOrb('listening','Listening...'); setTask('Listening to microphone...'); $('micBtn').textContent='Listening'; };
+  r.onend=()=>{ listening=false; $('micBtn').textContent='Mic'; if(conversation&&!speaking) scheduleListen(250); else if(!speaking) { setOrb('','Idle'); setTask('Ready.'); } };
+  r.onerror=(e)=>{ listening=false; $('micBtn').textContent='Mic'; const code=e?.error||''; if(code==='not-allowed'||code==='service-not-allowed'){ conversation=false; $('talkBtn').textContent='Conversation: Off'; setTask('Mic permission denied. Enable Windows microphone permission.'); setOrb('','Idle'); return;} if(code==='no-speech'){ if(conversation&&!speaking) scheduleListen(200); else setTask('No speech detected.'); return;} setTask('Mic error: '+code); if(conversation&&!speaking) scheduleListen(500); };
+  r.onresult=(e)=>{ const said=e.results?.[0]?.[0]?.transcript||''; if(said) handleText(said,true); };
   return r;
 }
-
-function scheduleListen(ms) {
-  clearTimeout(restartTimer);
-  restartTimer = setTimeout(() => { if (conversation && !speaking && !listening) startListening(); }, ms);
+async function startListening(){ if(listening||speaking) return; clearTimeout(restartTimer); setTask('Requesting microphone...'); try{ if(navigator.mediaDevices?.getUserMedia){ const s=await navigator.mediaDevices.getUserMedia({audio:true}); s.getTracks().forEach(t=>t.stop()); } }catch(e){ setTask('Microphone unavailable: '+(e.message||e)); setOrb('','Idle'); conversation=false; $('talkBtn').textContent='Conversation: Off'; return; }
+  rec=setupRec(); if(!rec){ setTask('Speech recognition unavailable in this WebView. Typing still works.'); return; } try{ rec.start(); }catch(e){ setTask('Could not start mic: '+(e.message||e)); }
 }
 
-async function startListening() {
-  if (startingListen || listening) return;
-  startingListen = true;
-  clearTimeout(restartTimer);
-  if (speaking) { try { window.speechSynthesis.cancel(); } catch (_) {} speaking = false; micBtn.classList.remove('speaking'); }
-  rec = setupRecognition();
-  if (!rec) { startingListen = false; stateEl.textContent = 'এই পিসিতে Speech Recognition নেই। Windows Speech/Edge WebView2 আপডেট চেক করো, বা টাইপ করে ব্যবহার করো।'; return; }
-  rec.lang = voiceLang;
-  try {
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      await navigator.mediaDevices.getUserMedia({ audio: true }).then(s => s.getTracks().forEach(t => t.stop()));
-    }
-  } catch (e) {
-    startingListen = false;
-    conversation = false; talkBtn.textContent = 'কথোপকথন: বন্ধ';
-    stateEl.textContent = 'মাইকের অনুমতি/ডিভাইস পাওয়া যায়নি: ' + (e && e.message ? e.message : e);
-    return;
-  }
-  try { rec.start(); }
-  catch (e) { listening = false; micBtn.classList.remove('listening'); micBtn.textContent='মাইক'; stateEl.textContent = 'মাইক চালু করা যায়নি: ' + (e && e.message ? e.message : e); }
-  finally { startingListen = false; }
-}
+$('micBtn').onclick=async()=>{ if(listening){ conversation=false; $('talkBtn').textContent='Conversation: Off'; try{rec.stop()}catch(_){ } return; } if(speaking){ try{speechSynthesis.cancel()}catch(_){ } speaking=false; setOrb('','Idle'); return; } await startListening(); };
+$('talkBtn').onclick=async()=>{ conversation=!conversation; $('talkBtn').textContent='Conversation: '+(conversation?'On':'Off'); if(conversation) await startListening(); else { clearTimeout(restartTimer); try{rec&&rec.stop()}catch(_){ } if(!speaking) {setOrb('','Idle'); setTask('Ready.');} } };
+$('stopBtn').onclick=()=>{ conversation=false; $('talkBtn').textContent='Conversation: Off'; clearTimeout(restartTimer); try{rec&&rec.stop()}catch(_){ } try{speechSynthesis.cancel()}catch(_){ } speaking=false; listening=false; setOrb('','Idle'); setTask('Stopped.'); };
+$('langBtn').onclick=()=>{ voiceLang = voiceLang==='bn-BD'?'en-US':'bn-BD'; $('langBtn').textContent='Language: '+(voiceLang==='bn-BD'?'BN':'EN'); };
+$('sendBtn').onclick=async()=>{ const t=$('input').value; $('input').value=''; await handleText(t,false); };
+$('input').addEventListener('keydown',e=>{ if(e.key==='Enter') $('sendBtn').click(); });
 
-micBtn.onclick = async () => {
-  if (listening) { clearTimeout(restartTimer); conversation = false; talkBtn.textContent = 'কথোপকথন: বন্ধ'; try { rec && rec.stop(); } catch (_) {} stateEl.textContent = 'মাইক বন্ধ করা হয়েছে'; return; }
-  if (speaking) { try { window.speechSynthesis.cancel(); } catch (_) {} speaking = false; micBtn.classList.remove('speaking'); stateEl.textContent='মাইক চাপো বা লিখে পাঠাও'; return; }
-  await startListening();
-};
+$('newChatBtn').onclick=async()=>{ await window.kobita.newConversation(); await loadState(); showView('chat'); };
+$('showChatBtn').onclick=()=>showView('chat'); $('showMemoryBtn').onclick=()=>showView('memory'); $('showSettingsBtn').onclick=()=>showView('settings');
+$('toggleFloatBtn').onclick=async()=>{ const on=$('toggleFloatBtn').textContent.includes('Off'); await window.kobita.toggleFloat(on); $('toggleFloatBtn').textContent='Floating Character: '+(on?'On':'Off'); $('setFloatEnabled').checked=on; await window.kobita.setSetting('floatEnabled', on?'true':'false'); };
 
-talkBtn.onclick = async () => {
-  conversation = !conversation;
-  talkBtn.textContent = conversation ? 'কথোপকথন: চালু' : 'কথোপকথন: বন্ধ';
-  if (conversation) { if (!listening && !speaking) await startListening(); }
-  else { clearTimeout(restartTimer); try { rec && rec.stop(); } catch (_) {} if (!speaking) stateEl.textContent = 'মাইক চাপো বা লিখে পাঠাও'; }
-};
-langBtn.onclick = () => { voiceLang = voiceLang === 'bn-BD' ? 'en-US' : 'bn-BD'; langBtn.textContent = voiceLang === 'bn-BD' ? 'ভাষা: বাংলা' : 'Language: English'; };
-send.onclick = async () => { const t = input.value; input.value = ''; await handleText(t, false); };
-input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send.click(); });
+async function loadMemories(){ state.memories=await window.kobita.listMemories($('memSearch').value||''); renderMemories(state.memories); $('memInfo').textContent=`Memories: ${state.memories.length}\nAuto memory: ${$('setMemoryEnabled').checked?'on':'off'}`; }
+$('memRefresh').onclick=loadMemories; $('memAdd').onclick=async()=>{ const c=$('memNew').value.trim(); if(!c) return; state.memories=await window.kobita.addMemory({kind:'note',content:c,tags:''}); $('memNew').value=''; renderMemories(state.memories); };
+$('memExport').onclick=()=>window.kobita.exportMemories(); $('memImport').onclick=async()=>{ const r=await window.kobita.importMemories(); if(r?.memories){state.memories=r.memories; renderMemories(state.memories);} };
+$('memPause').onclick=async()=>{ const on=$('setMemoryEnabled').checked; $('setMemoryEnabled').checked=!on; await window.kobita.setSetting('memoryEnabled', (!on)?'true':'false'); $('memChip').textContent='Memory: '+((!on)?'on':'off'); };
 
-async function loadCloud() {
-  if (!window.kobita.getCloud) return;
-  const c = await window.kobita.getCloud();
-  cloudBase.value = c.baseUrl || 'https://api.openai.com/v1';
-  cloudModel.value = c.model || 'gpt-4o-mini';
-  cloudEnabled.checked = !!c.enabled;
-  cloudKey.value = c.hasApiKey ? '***saved***' : '';
-  cloudBtn.textContent = (c.enabled && c.hasApiKey) ? 'Cloud: চালু' : 'Cloud: বন্ধ';
-}
-cloudBtn.onclick = async () => { cloudPanel.style.display = cloudPanel.style.display === 'none' ? 'flex' : 'none'; if (cloudPanel.style.display !== 'none') await loadCloud(); };
-cloudSave.onclick = async () => {
-  const payload = { enabled: cloudEnabled.checked, baseUrl: cloudBase.value.trim() || 'https://api.openai.com/v1', apiKey: cloudKey.value.trim(), model: cloudModel.value.trim() || 'gpt-4o-mini' };
-  const saved = await window.kobita.setCloud(payload);
-  cloudBtn.textContent = (saved.enabled && saved.apiKey) ? 'Cloud: চালু' : 'Cloud: বন্ধ';
-  stateEl.textContent = (saved.enabled && saved.apiKey) ? 'Cloud AI চালু আছে' : 'Cloud AI বন্ধ আছে';
-  cloudPanel.style.display = 'none';
-};
+$('saveSettings').onclick=async()=>{ const pairs={userName:$('setUserName').value,aiName:$('setAiName').value,persona:$('setPersona').value,style:$('setStyle').value,preferredLang:$('setLang').value,voicePref:$('setVoice').value,pttShortcut:$('setPtt').value,pttEnabled:$('setPttEnabled').checked?'true':'false',floatEnabled:$('setFloatEnabled').checked?'true':'false',memoryEnabled:$('setMemoryEnabled').checked?'true':'false'}; for(const [k,v] of Object.entries(pairs)) await window.kobita.setSetting(k,v); await window.kobita.toggleFloat($('setFloatEnabled').checked); await loadState(); setTask('Settings saved.'); };
+async function loadCloud(){ const c=await window.kobita.getCloud(); $('cloudBase').value=c.baseUrl||'https://api.openai.com/v1'; $('cloudModel').value=c.model||'gpt-4o-mini'; $('cloudEnabled').checked=!!c.enabled; $('cloudKey').value=c.hasApiKey?'***saved***':''; }
+$('saveCloud').onclick=async()=>{ await window.kobita.setCloud({enabled:$('cloudEnabled').checked,baseUrl:$('cloudBase').value,apiKey:$('cloudKey').value,model:$('cloudModel').value}); setTask('Cloud settings saved.'); };
 
-photoBtn.onclick = async () => {
-  const files = await window.kobita.pickImages();
-  if (!files.length) return;
-  const book = (bookInput.value || await window.kobita.lastBook() || 'book').trim() || 'book';
-  bookInput.value = book;
-  photoBtn.disabled = true; stateEl.textContent = 'পাতা পড়া হচ্ছে...';
-  window.kobita.onOcrProgress((p) => { stateEl.textContent = 'পাতা পড়া হচ্ছে ' + p.current + '/' + p.total; });
-  const res = await window.kobita.readPages({ book, files });
-  photoBtn.disabled = false;
-  await refreshStats();
-  let msg = res.book + ' বইয়ের ' + res.ok + ' টি পাতা পড়ে মনে রাখলাম।';
-  if (res.skipped) msg += ' ' + res.skipped + ' টি পড়া যায়নি।';
-  addBubble(msg, false);
-  await speak(msg);
-  stateEl.textContent = conversation ? 'শুনছি...' : 'মাইক চাপো বা লিখে পাঠাও';
-  if (conversation) scheduleListen(300);
-};
+async function confirmAgent(action,arg){ if(!arg) { alert('Enter app/folder/url first'); return; } if(!confirm(`Allow Kobita to perform action: ${action} on \"${arg}\"?`)) return; setTask(`Running: ${action}...`); const r=await window.kobita.agentAction({action,arg}); $('agentOut').textContent=(r.ok?'✅ ':'❌ ')+r.message; setTask(r.ok?'Task completed.':'Task failed.'); }
+$('actOpenApp').onclick=()=>confirmAgent('openApp',$('agentArg').value.trim());
+$('actOpenFolder').onclick=()=>confirmAgent('openFolder',$('agentArg').value.trim());
+$('actOpenUrl').onclick=()=>confirmAgent('openUrl',$('agentArg').value.trim());
+$('openNotepad').onclick=()=>confirmAgent('openApp','notepad.exe');
+$('openDocs').onclick=()=>confirmAgent('openFolder', (window.process?.env?.USERPROFILE||'') + '\\Documents');
 
-(async () => {
-  bookInput.value = await window.kobita.lastBook() || '';
-  await refreshStats();
-  try { await loadCloud(); } catch (_) {}
-  addBubble('আসসালামু আলাইকুম! আমি Kobita (Windows)। আমাকে লিখে শেখাও, ছবি থেকে বই পড়াও, বা Cloud AI চালু করে যেকোনো প্রশ্ন করো।', false);
-})();
+window.kobita.onPtt(async()=>{ if($('setPttEnabled').checked===false) return; await startListening(); });
+window.kobita.onOcrProgress((p)=>setTask(`Reading page ${p.current}/${p.total}...`));
+async function refreshStats(){ const s=await window.kobita.stats(); $('memInfo').textContent=`Memories: ${(state.memories||[]).length}\nLearned: ${s.learned} | Book pages: ${s.pages}`; }
+
+(async()=>{ await loadState(); setOrb('','Idle'); setTask('Ready.'); addMsg('bot','আসসালামু আলাইকুম! আমি Kobita AI। আমি তোমার ব্যক্তিগত AI সহকারী। settings থেকে নাম, personality, voice ঠিক করতে পারো।'); })();
 </script>
 </body>
 </html>

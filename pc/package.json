@@ -22,23 +22,36 @@
   "build": {
     "appId": "com.sajal.kobita",
     "productName": "Kobita",
-    "directories": { "output": "dist" },
+    "directories": {
+      "output": "dist"
+    },
     "files": [
       "main.js",
       "preload.js",
       "db.js",
       "brain.js",
       "index.html",
+      "float.html",
       "package.json"
     ],
     "extraResources": [
-      { "from": "tessdata", "to": "tessdata" }
+      {
+        "from": "tessdata",
+        "to": "tessdata"
+      }
     ],
     "asarUnpack": [
       "**/node_modules/better-sqlite3/**"
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "artifactName": "Kobita-Setup-${version}.${ext}"
     },
     "nsis": {

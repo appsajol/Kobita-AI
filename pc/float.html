@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden;font-family:Segoe UI,sans-serif}
+    .wrap{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:10px; -webkit-app-region: drag;}
+    .orb{width:110px;height:110px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#9fffe0,#35c7a0 45%,#143a4a 75%);box-shadow:0 0 30px rgba(53,199,160,.7);position:relative;animation:float 3s ease-in-out infinite; -webkit-app-region: no-drag; cursor:pointer;}
+    .orb.listening{box-shadow:0 0 40px rgba(255,90,90,.9);background:radial-gradient(circle at 35% 30%,#ffd0d0,#ff6b6b 45%,#4a1414 75%)}
+    .orb.speaking{box-shadow:0 0 40px rgba(120,255,170,.9)}
+    .ring{position:absolute;inset:-10px;border:2px solid rgba(255,255,255,.25);border-radius:50%;animation:spin 6s linear infinite}
+    @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+    @keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+    .btns{margin-top:10px;display:flex;gap:6px;-webkit-app-region:no-drag}
+    button{border:none;border-radius:10px;padding:6px 8px;font-size:11px;background:rgba(20,30,45,.85);color:#fff;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="orb" class="orb" title="Double click to open Kobita"><div class="ring"></div></div>
+    <div class="btns">
+      <button id="mic">Mic</button>
+      <button id="stop">Stop</button>
+      <button id="open">Open</button>
+    </div>
+  </div>
+<script>
+const orb=document.getElementById('orb');
+orb.ondblclick=()=>window.kobita.showMain();
+document.getElementById('open').onclick=()=>window.kobita.showMain();
+document.getElementById('mic').onclick=()=>window.kobita.showMain();
+document.getElementById('stop').onclick=()=>{ try{speechSynthesis.cancel()}catch(_){} };
+window.kobita.onPtt(()=>{ orb.classList.add('listening'); setTimeout(()=>orb.classList.remove('listening'),600); window.kobita.showMain(); });
+</script>
+</body>
+</html>
