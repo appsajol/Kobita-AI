@@ -9,6 +9,47 @@ let win;
 let db;
 let brain;
 let worker;
+let cloud = { enabled: false, baseUrl: 'https://api.openai.com/v1', apiKey: '', model: 'gpt-4o-mini' };
+
+function cloudPath() { return path.join(app.getPath('userData'), 'cloud.json'); }
+function loadCloud() {
+  try { cloud = { ...cloud, ...JSON.parse(fs.readFileSync(cloudPath(), 'utf8')) }; } catch (_) {}
+}
+function saveCloud(next) {
+  cloud = { ...cloud, ...next };
+  fs.writeFileSync(cloudPath(), JSON.stringify(cloud, null, 2), 'utf8');
+  return cloud;
+}
+async function cloudReply(prompt) {
+  let base = String(cloud.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
+  if (!base) base = 'https://api.openai.com/v1';
+  const endpoint = base.endsWith('/chat/completions') ? base : base + '/chat/completions';
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + String(cloud.apiKey || '').trim(),
+    },
+    body: JSON.stringify({
+      model: String(cloud.model || 'gpt-4o-mini').trim() || 'gpt-4o-mini',
+      temperature: 0.7,
+      messages: [
+        { role: 'system', content: 'You are Kobita, a helpful bilingual assistant. Reply in the same language as the user when possible (Bangla or English). Keep answers clear and concise.' },
+        { role: 'user', content: String(prompt || '') }
+      ]
+    })
+  });
+  const text = await res.text();
+  let json;
+  try { json = JSON.parse(text); } catch (_) { throw new Error('Cloud API invalid response'); }
+  if (!res.ok) {
+    const msg = json?.error?.message || text.slice(0, 200);
+    throw new Error('Cloud API error ' + res.status + (msg ? ': ' + msg : ''));
+  }
+  const content = json?.choices?.[0]?.message?.content;
+  if (!content || !String(content).trim()) throw new Error('Cloud API: empty response');
+  return String(content).trim();
+}
 
 function createWindow() {
   win = new BrowserWindow({
@@ -49,10 +90,37 @@ app.whenReady().then(() => {
   const dbPath = path.join(app.getPath('userData'), 'kobita.db');
   db = new Db(dbPath);
   brain = new Brain(db);
+  loadCloud();
 
-  ipcMain.handle('kobita:reply', (_e, text) => brain.reply(String(text || '')));
+  ipcMain.handle('kobita:reply', async (_e, text) => {
+    const prompt = String(text || '');
+    if (cloud.enabled && String(cloud.apiKey || '').trim()) {
+      try {
+        const r = await cloudReply(prompt);
+        db.addHistory('user_cloud', prompt);
+        db.addHistory('bot_cloud', r);
+        return r;
+      } catch (e) {
+        const fallback = brain.reply(prompt);
+        return `[Cloud error: ${e.message || e}]\n\nLocal: ${fallback}`;
+      }
+    }
+    return brain.reply(prompt);
+  });
   ipcMain.handle('kobita:stats', () => ({ learned: db.vocabSize(), pages: db.pageCount() }));
   ipcMain.handle('kobita:lastBook', () => db.lastBook() || '');
+  ipcMain.handle('kobita:getCloud', () => ({ ...cloud, apiKey: cloud.apiKey ? '***saved***' : '', hasApiKey: !!String(cloud.apiKey || '').trim() }));
+  ipcMain.handle('kobita:setCloud', (_e, next) => {
+    const prev = { ...cloud };
+    const incoming = next && typeof next === 'object' ? next : {};
+    const key = incoming.apiKey === '***saved***' ? prev.apiKey : String(incoming.apiKey || '').trim();
+    return saveCloud({
+      enabled: !!incoming.enabled,
+      baseUrl: String(incoming.baseUrl || prev.baseUrl || 'https://api.openai.com/v1').trim() || 'https://api.openai.com/v1',
+      apiKey: key,
+      model: String(incoming.model || prev.model || 'gpt-4o-mini').trim() || 'gpt-4o-mini',
+    });
+  });
   ipcMain.handle('kobita:pickImages', async () => {
     const res = await dialog.showOpenDialog(win, {
       title: 'Select book page images',

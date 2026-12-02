@@ -44,6 +44,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var photoBtn: Button
     private lateinit var langBtn: Button
     private lateinit var talkBtn: Button
+    private lateinit var cloudBtn: Button
 
     private val ui = Handler(Looper.getMainLooper())
     private var ttsReady = false
@@ -53,6 +54,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var state = State.IDLE
     private var conversation = false
     private var failCount = 0
+    private var cloudEnabled = false
+    private var cloudBaseUrl = "https://api.openai.com/v1"
+    private var cloudApiKey = ""
+    private var cloudModel = "gpt-4o-mini"
 
     private val micPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) startListening() else toast("মাইকের অনুমতি লাগবে")
@@ -68,12 +73,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         db = Db(this)
         brain = Brain(db)
         ocr = Ocr(this)
+        loadCloudSettings()
         tts = TextToSpeech(this, this)
         voice = Voice(this, { said -> onHeard(said) }, { lvl -> onLevel(lvl) }, { code -> onVoiceError(code) })
         buildUi()
         updateStats()
         setState(State.IDLE)
-        addBubble("আসসালামু আলাইকুম! আমি Kobita। বড় মাইক চেপে আমার সাথে কথা বলো, অথবা নিচে লেখো। / Hello! I am Kobita. Tap the big mic and talk to me, or type below.", false)
+        addBubble("???????? ???????! ??? Kobita? ??? ???? ???? ??? ???, ???? ???, ?? Cloud AI ???? ???? / Hello! I am Kobita. Talk, type, or enable Cloud AI.", false)
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -154,10 +160,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         row.addView(langBtn)
 
         photoBtn = Button(this)
-        photoBtn.text = "ছবি"
+        photoBtn.text = "???"
         photoBtn.setOnClickListener {
             if (busy) {
-                toast("আগের ছবিগুলো পড়া চলছে, একটু অপেক্ষা করো")
+                toast("???? ??????? ???? ????, ???? ??????? ???")
             } else {
                 askBookName { name ->
                     pendingBook = name
@@ -166,6 +172,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
         row.addView(photoBtn)
+
+        cloudBtn = Button(this)
+        cloudBtn.text = if (cloudEnabled && cloudApiKey.isNotBlank()) "Cloud: ????" else "Cloud: ????"
+        cloudBtn.setOnClickListener { showCloudDialog() }
+        row.addView(cloudBtn)
         root.addView(row)
 
         val bar = LinearLayout(this)
@@ -294,17 +305,76 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         addBubble(text, true)
         setState(State.THINKING)
         thread {
-            val r = brain.reply(text)
+            val r = getReply(text)
             runOnUiThread {
                 updateStats()
                 if (r.isEmpty()) {
                     setState(State.IDLE)
                 } else {
                     addBubble(r, false)
-                    speak(if (r.length > 300) r.take(300) else r, fromVoice)
+                    speak(if (r.length > 350) r.take(350) + "..." else r, fromVoice)
                 }
             }
         }
+    }
+
+    private fun getReply(text: String): String {
+        if (cloudEnabled && cloudApiKey.isNotBlank()) {
+            try {
+                val r = Cloud.chat(cloudBaseUrl, cloudApiKey, cloudModel, text)
+                db.addHistory("user_cloud", text)
+                db.addHistory("bot_cloud", r)
+                return r
+            } catch (e: Exception) {
+                val msg = e.message ?: "Cloud error"
+                val fallback = brain.reply(text)
+                return "[Cloud error: $msg]\n\nLocal: $fallback"
+            }
+        }
+        return brain.reply(text)
+    }
+
+    private fun loadCloudSettings() {
+        val p = getSharedPreferences("kobita_cloud", MODE_PRIVATE)
+        cloudEnabled = p.getBoolean("enabled", false)
+        cloudBaseUrl = p.getString("baseUrl", cloudBaseUrl) ?: cloudBaseUrl
+        cloudApiKey = p.getString("apiKey", "") ?: ""
+        cloudModel = p.getString("model", cloudModel) ?: cloudModel
+    }
+
+    private fun saveCloudSettings() {
+        val p = getSharedPreferences("kobita_cloud", MODE_PRIVATE)
+        p.edit()
+            .putBoolean("enabled", cloudEnabled)
+            .putString("baseUrl", cloudBaseUrl)
+            .putString("apiKey", cloudApiKey)
+            .putString("model", cloudModel)
+            .apply()
+        if (::cloudBtn.isInitialized) {
+            cloudBtn.text = if (cloudEnabled && cloudApiKey.isNotBlank()) "Cloud: ????" else "Cloud: ????"
+        }
+    }
+
+    private fun showCloudDialog() {
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(0)) }
+        val enable = CheckBox(this).apply { text = "Cloud AI ???? (OpenAI-compatible)"; isChecked = cloudEnabled }
+        val base = EditText(this).apply { hint = "Base URL (https://api.openai.com/v1)"; setText(cloudBaseUrl) }
+        val key = EditText(this).apply { hint = "API Key"; setText(cloudApiKey); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        val model = EditText(this).apply { hint = "Model (gpt-4o-mini)"; setText(cloudModel) }
+        wrap.addView(enable); wrap.addView(base); wrap.addView(key); wrap.addView(model)
+        AlertDialog.Builder(this)
+            .setTitle("Cloud AI Settings")
+            .setView(wrap)
+            .setPositiveButton("Save") { _, _ ->
+                cloudEnabled = enable.isChecked
+                cloudBaseUrl = base.text.toString().trim().ifEmpty { "https://api.openai.com/v1" }
+                cloudApiKey = key.text.toString().trim()
+                cloudModel = model.text.toString().trim().ifEmpty { "gpt-4o-mini" }
+                saveCloudSettings()
+                toast(if (cloudEnabled && cloudApiKey.isNotBlank()) "Cloud AI ????" else "Cloud AI ????")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     override fun onInit(status: Int) {

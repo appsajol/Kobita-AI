@@ -47,10 +47,18 @@
         </div>
       </div>
       <div class="row">
-        <button id="talk">কথোপকথন: বন্ধ</button>
-        <button id="lang">ভাষা: বাংলা</button>
-        <button id="photo">ছবি/বই</button>
-        <input id="book" class="input" type="text" placeholder="বইয়ের নাম / Book name" style="max-width:260px" />
+        <button id="talk">???????: ????</button>
+        <button id="lang">????: ?????</button>
+        <button id="photo">???/??</button>
+        <button id="cloud">Cloud: ????</button>
+        <input id="book" class="input" type="text" placeholder="?????? ??? / Book name" style="max-width:260px" />
+      </div>
+      <div class="row" id="cloudPanel" style="display:none;width:100%">
+        <input id="cloudBase" class="input" type="text" placeholder="Base URL https://api.openai.com/v1" style="min-width:220px" />
+        <input id="cloudKey" class="input" type="password" placeholder="API Key" style="min-width:220px" />
+        <input id="cloudModel" class="input" type="text" placeholder="Model gpt-4o-mini" style="max-width:220px" />
+        <label style="font-size:13px;color:#5f6f66"><input id="cloudEnabled" type="checkbox" /> Enable</label>
+        <button id="cloudSave" class="primary">Save Cloud</button>
       </div>
       <div class="row">
         <input id="input" class="input" type="text" placeholder="লেখো / Type here" />
@@ -67,6 +75,13 @@ const micBtn = document.getElementById('mic');
 const talkBtn = document.getElementById('talk');
 const langBtn = document.getElementById('lang');
 const photoBtn = document.getElementById('photo');
+const cloudBtn = document.getElementById('cloud');
+const cloudPanel = document.getElementById('cloudPanel');
+const cloudBase = document.getElementById('cloudBase');
+const cloudKey = document.getElementById('cloudKey');
+const cloudModel = document.getElementById('cloudModel');
+const cloudEnabled = document.getElementById('cloudEnabled');
+const cloudSave = document.getElementById('cloudSave');
 const bookInput = document.getElementById('book');
 let voiceLang = 'bn-BD';
 let conversation = false;
@@ -179,6 +194,29 @@ langBtn.onclick = () => { voiceLang = voiceLang === 'bn-BD' ? 'en-US' : 'bn-BD';
 send.onclick = async () => { const t = input.value; input.value = ''; await handleText(t, false); };
 input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send.click(); });
 
+async function loadCloud() {
+  if (!window.kobita.getCloud) return;
+  const c = await window.kobita.getCloud();
+  cloudBase.value = c.baseUrl || 'https://api.openai.com/v1';
+  cloudModel.value = c.model || 'gpt-4o-mini';
+  cloudEnabled.checked = !!c.enabled;
+  cloudKey.value = c.hasApiKey ? '***saved***' : '';
+  cloudBtn.textContent = (c.enabled && c.hasApiKey) ? 'Cloud: ????' : 'Cloud: ????';
+}
+cloudBtn.onclick = async () => { cloudPanel.style.display = cloudPanel.style.display === 'none' ? 'flex' : 'none'; if (cloudPanel.style.display !== 'none') await loadCloud(); };
+cloudSave.onclick = async () => {
+  const payload = {
+    enabled: cloudEnabled.checked,
+    baseUrl: cloudBase.value.trim() || 'https://api.openai.com/v1',
+    apiKey: cloudKey.value.trim(),
+    model: cloudModel.value.trim() || 'gpt-4o-mini'
+  };
+  const saved = await window.kobita.setCloud(payload);
+  cloudBtn.textContent = (saved.enabled && saved.apiKey) ? 'Cloud: ????' : 'Cloud: ????';
+  stateEl.textContent = (saved.enabled && saved.apiKey) ? 'Cloud AI ???? ???' : 'Cloud AI ???? ???';
+  cloudPanel.style.display = 'none';
+};
+
 photoBtn.onclick = async () => {
   const files = await window.kobita.pickImages();
   if (!files.length) return;
@@ -199,7 +237,8 @@ photoBtn.onclick = async () => {
 (async () => {
   bookInput.value = await window.kobita.lastBook() || '';
   await refreshStats();
-  addBubble('আসসালামু আলাইকুম! আমি Kobita (Windows)। আমাকে লিখে শেখাও, ছবি থেকে বই পড়াও, আর প্রশ্ন করো।', false);
+  try { await loadCloud(); } catch (_) {}
+  addBubble('???????? ???????! ??? Kobita (Windows)? ????? ???? ?????, ??? ???? ?? ?????, ?? Cloud AI ???? ??? ?????? ?????? ????', false);
 })();
 </script>
 </body>
