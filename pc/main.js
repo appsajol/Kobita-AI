@@ -62,9 +62,23 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: false,
     },
   });
   win.setMenuBarVisibility(false);
+
+  const ses = win.webContents.session;
+  ses.setPermissionRequestHandler((wc, permission, callback) => {
+    if (permission === 'media' || permission === 'microphone' || permission === 'audioCapture') {
+      return callback(true);
+    }
+    callback(false);
+  });
+  ses.setPermissionCheckHandler((wc, permission) => {
+    if (permission === 'media' || permission === 'microphone' || permission === 'audioCapture') return true;
+    return false;
+  });
+
   win.loadFile(path.join(__dirname, 'index.html'));
 }
 

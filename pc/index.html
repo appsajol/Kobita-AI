@@ -19,7 +19,7 @@
     .bot { margin-right:auto; background:var(--bot); }
     .controls { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px; display:flex; flex-direction:column; gap:10px; }
     .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-    button, select, input[type=text] { font:inherit; }
+    button, select, input[type=text], input[type=password] { font:inherit; }
     button { border:1px solid var(--line); background:#fff; color:var(--text); padding:9px 12px; border-radius:10px; cursor:pointer; }
     button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
     button:disabled { opacity:.55; cursor:not-allowed; }
@@ -34,7 +34,7 @@
 <body>
   <div class="app">
     <div class="top">
-      <div><h1>Kobita</h1><div class="sub">Windows 10 - Talk, learn, and read book pages offline (voice input may need internet)</div></div>
+      <div><h1>Kobita</h1><div class="sub">Windows 10 - Talk, learn, and read book pages. Voice uses Windows speech; Cloud AI optional.</div></div>
       <div class="stats" id="stats">শিখেছি: 0 | বইয়ের পাতা: 0</div>
     </div>
     <div class="chat" id="chat"></div>
@@ -43,15 +43,15 @@
         <button id="mic" class="mic">মাইক</button>
         <div>
           <div class="status" id="state">মাইক চাপো বা লিখে পাঠাও</div>
-          <div class="hint" id="hint">Speech recognition uses browser/Web Speech; typing, learning, OCR, and TTS work locally on Windows.</div>
+          <div class="hint" id="hint">Continuous voice: turn on "কথোপকথন", then speak. Mic stops while AI speaks to avoid feedback.</div>
         </div>
       </div>
       <div class="row">
-        <button id="talk">???????: ????</button>
-        <button id="lang">????: ?????</button>
-        <button id="photo">???/??</button>
-        <button id="cloud">Cloud: ????</button>
-        <input id="book" class="input" type="text" placeholder="?????? ??? / Book name" style="max-width:260px" />
+        <button id="talk">কথোপকথন: বন্ধ</button>
+        <button id="lang">ভাষা: বাংলা</button>
+        <button id="photo">ছবি/বই</button>
+        <button id="cloud">Cloud: বন্ধ</button>
+        <input id="book" class="input" type="text" placeholder="বইয়ের নাম / Book name" style="max-width:260px" />
       </div>
       <div class="row" id="cloudPanel" style="display:none;width:100%">
         <input id="cloudBase" class="input" type="text" placeholder="Base URL https://api.openai.com/v1" style="min-width:220px" />
@@ -88,6 +88,8 @@ let conversation = false;
 let listening = false;
 let speaking = false;
 let rec = null;
+let restartTimer = null;
+let startingListen = false;
 
 function addBubble(text, mine) {
   const d = document.createElement('div');
@@ -101,6 +103,7 @@ async function refreshStats() {
   stats.textContent = 'শিখেছি: ' + s.learned + '  |  বইয়ের পাতা: ' + s.pages;
 }
 function isBangla(s) { return /[\u0980-\u09FF]/.test(s); }
+
 let cachedVoices = [];
 function refreshVoices() {
   if (!('speechSynthesis' in window)) return;
@@ -112,8 +115,7 @@ if ('speechSynthesis' in window) {
 }
 function pickFemaleVoice(lang) {
   refreshVoices();
-  const l = String(lang || '').toLowerCase();
-  const base = l.split('-')[0];
+  const base = String(lang || '').toLowerCase().split('-')[0];
   const voices = cachedVoices.filter(v => String(v.lang || '').toLowerCase().startsWith(base));
   const pool = voices.length ? voices : cachedVoices;
   const female = pool.find(v => /female|zira|samantha|aria|jenny|nabanita|kalpana|hazel|susan|eva|heera|swara/i.test((v.name||'') + ' ' + (v.voiceURI||'')));
@@ -122,7 +124,7 @@ function pickFemaleVoice(lang) {
 function speak(text) {
   return new Promise((resolve) => {
     if (!('speechSynthesis' in window)) return resolve();
-    window.speechSynthesis.cancel();
+    try { window.speechSynthesis.cancel(); } catch (_) {}
     refreshVoices();
     const u = new SpeechSynthesisUtterance(text);
     const lang = isBangla(text) ? 'bn-BD' : 'en-US';
@@ -131,12 +133,13 @@ function speak(text) {
     if (v) u.voice = v;
     u.pitch = 1.05;
     u.rate = 0.95;
-    speaking = true; micBtn.classList.add('speaking'); stateEl.textContent = '????...';
+    speaking = true; micBtn.classList.add('speaking'); stateEl.textContent = 'বলছি...';
     u.onend = () => { speaking = false; micBtn.classList.remove('speaking'); resolve(); };
     u.onerror = () => { speaking = false; micBtn.classList.remove('speaking'); resolve(); };
     window.speechSynthesis.speak(u);
   });
 }
+
 async function handleText(text, fromVoice) {
   const t = String(text || '').trim();
   if (!t) return;
@@ -146,9 +149,10 @@ async function handleText(text, fromVoice) {
   await refreshStats();
   if (r) {
     addBubble(r, false);
-    await speak(r.length > 350 ? r.slice(0, 350) : r);
+    await speak(r.length > 450 ? r.slice(0, 450) + '...' : r);
   }
-  if (conversation && fromVoice) startListening(); else stateEl.textContent = 'মাইক চাপো বা লিখে পাঠাও';
+  if (conversation && fromVoice) scheduleListen(350);
+  else if (!listening) stateEl.textContent = 'মাইক চাপো বা লিখে পাঠাও';
 }
 
 function setupRecognition() {
@@ -158,38 +162,66 @@ function setupRecognition() {
   r.lang = voiceLang;
   r.interimResults = false;
   r.continuous = false;
-  r.onstart = () => { listening = true; micBtn.classList.add('listening'); micBtn.textContent = '?????'; stateEl.textContent = '?????... ???? ????? ???? ???'; };
-  r.onend = () => { listening = false; micBtn.classList.remove('listening'); micBtn.textContent = '????'; if (!speaking && stateEl.textContent.startsWith('?????')) stateEl.textContent = '???? ???? ?? ???? ?????'; };
+  r.onstart = () => { listening = true; micBtn.classList.add('listening'); micBtn.textContent = 'শুনছি'; stateEl.textContent = 'শুনছি... আবার চাপলে বন্ধ হবে'; };
+  r.onend = () => {
+    listening = false; micBtn.classList.remove('listening'); micBtn.textContent = 'মাইক';
+    if (conversation && !speaking) scheduleListen(250);
+    else if (!speaking && stateEl.textContent.startsWith('শুনছি')) stateEl.textContent = 'মাইক চাপো বা লিখে পাঠাও';
+  };
   r.onerror = (e) => {
-    listening = false; micBtn.classList.remove('listening'); micBtn.textContent = '????';
+    listening = false; micBtn.classList.remove('listening'); micBtn.textContent = 'মাইক';
     const code = e && e.error ? e.error : '';
-    if (code === 'not-allowed' || code === 'service-not-allowed') stateEl.textContent = '?????? ?????? ???? Windows/????? ?????? permission ???? ????';
-    else if (code === 'audio-capture') stateEl.textContent = '???? ????? ?????? ???? ???????/??????? ??? ???? ?????';
-    else stateEl.textContent = '????? ???? ??????, ???? ?????? ??? ?? ???? ??????';
+    if (code === 'not-allowed' || code === 'service-not-allowed') { conversation = false; talkBtn.textContent = 'কথোপকথন: বন্ধ'; stateEl.textContent = 'মাইকের অনুমতি নেই। Windows Settings > Privacy > Microphone চালু করো।'; return; }
+    if (code === 'audio-capture') { conversation = false; talkBtn.textContent = 'কথোপকথন: বন্ধ'; stateEl.textContent = 'মাইক পাওয়া যায়নি। মাইক কানেক্ট/সিলেক্ট আছে কিনা দেখো।'; return; }
+    if (code === 'no-speech') { if (conversation && !speaking) scheduleListen(200); else stateEl.textContent = 'কিছু শোনা যায়নি, আবার বলো।'; return; }
+    if (code === 'aborted') { if (!speaking && !conversation) stateEl.textContent = 'মাইক বন্ধ করা হয়েছে'; return; }
+    stateEl.textContent = 'ভয়েস শোনা যায়নি (' + code + ')। আবার চেষ্টা করো বা লিখে পাঠাও।';
+    if (conversation && !speaking) scheduleListen(500);
   };
   r.onresult = (e) => { const said = e.results?.[0]?.[0]?.transcript || ''; if (said) handleText(said, true); };
   return r;
 }
+
+function scheduleListen(ms) {
+  clearTimeout(restartTimer);
+  restartTimer = setTimeout(() => { if (conversation && !speaking && !listening) startListening(); }, ms);
+}
+
 async function startListening() {
-  if (speaking) { window.speechSynthesis.cancel(); speaking = false; micBtn.classList.remove('speaking'); }
+  if (startingListen || listening) return;
+  startingListen = true;
+  clearTimeout(restartTimer);
+  if (speaking) { try { window.speechSynthesis.cancel(); } catch (_) {} speaking = false; micBtn.classList.remove('speaking'); }
   rec = setupRecognition();
-  if (!rec) { stateEl.textContent = '?? ?????? Web Speech recognition ???? ???? ??? ??????? ????'; return; }
+  if (!rec) { startingListen = false; stateEl.textContent = 'এই পিসিতে Speech Recognition নেই। Windows Speech/Edge WebView2 আপডেট চেক করো, বা টাইপ করে ব্যবহার করো।'; return; }
   rec.lang = voiceLang;
   try {
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      await navigator.mediaDevices.getUserMedia({ audio: true }).then(s => s.getTracks().forEach(t => t.stop())).catch(()=>{});
+      await navigator.mediaDevices.getUserMedia({ audio: true }).then(s => s.getTracks().forEach(t => t.stop()));
     }
-  } catch (_) {}
-  try { rec.start(); } catch (e) { listening = false; micBtn.classList.remove('listening'); micBtn.textContent='????'; stateEl.textContent = '???? ???? ??? ??????, ???? ?????'; }
+  } catch (e) {
+    startingListen = false;
+    conversation = false; talkBtn.textContent = 'কথোপকথন: বন্ধ';
+    stateEl.textContent = 'মাইকের অনুমতি/ডিভাইস পাওয়া যায়নি: ' + (e && e.message ? e.message : e);
+    return;
+  }
+  try { rec.start(); }
+  catch (e) { listening = false; micBtn.classList.remove('listening'); micBtn.textContent='মাইক'; stateEl.textContent = 'মাইক চালু করা যায়নি: ' + (e && e.message ? e.message : e); }
+  finally { startingListen = false; }
 }
 
 micBtn.onclick = async () => {
-  if (listening) { try { rec && rec.stop(); } catch (_) {} conversation = false; talkBtn.textContent = '???????: ????'; stateEl.textContent = '???? ???? ??? ??????'; return; }
-  if (speaking) { window.speechSynthesis.cancel(); speaking = false; micBtn.classList.remove('speaking'); stateEl.textContent='???? ???? ?? ???? ?????'; return; }
+  if (listening) { clearTimeout(restartTimer); conversation = false; talkBtn.textContent = 'কথোপকথন: বন্ধ'; try { rec && rec.stop(); } catch (_) {} stateEl.textContent = 'মাইক বন্ধ করা হয়েছে'; return; }
+  if (speaking) { try { window.speechSynthesis.cancel(); } catch (_) {} speaking = false; micBtn.classList.remove('speaking'); stateEl.textContent='মাইক চাপো বা লিখে পাঠাও'; return; }
   await startListening();
 };
 
-talkBtn.onclick = () => { conversation = !conversation; talkBtn.textContent = conversation ? 'কথোপকথন: চালু' : 'কথোপকথন: বন্ধ'; if (conversation && !listening && !speaking) startListening(); };
+talkBtn.onclick = async () => {
+  conversation = !conversation;
+  talkBtn.textContent = conversation ? 'কথোপকথন: চালু' : 'কথোপকথন: বন্ধ';
+  if (conversation) { if (!listening && !speaking) await startListening(); }
+  else { clearTimeout(restartTimer); try { rec && rec.stop(); } catch (_) {} if (!speaking) stateEl.textContent = 'মাইক চাপো বা লিখে পাঠাও'; }
+};
 langBtn.onclick = () => { voiceLang = voiceLang === 'bn-BD' ? 'en-US' : 'bn-BD'; langBtn.textContent = voiceLang === 'bn-BD' ? 'ভাষা: বাংলা' : 'Language: English'; };
 send.onclick = async () => { const t = input.value; input.value = ''; await handleText(t, false); };
 input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send.click(); });
@@ -201,19 +233,14 @@ async function loadCloud() {
   cloudModel.value = c.model || 'gpt-4o-mini';
   cloudEnabled.checked = !!c.enabled;
   cloudKey.value = c.hasApiKey ? '***saved***' : '';
-  cloudBtn.textContent = (c.enabled && c.hasApiKey) ? 'Cloud: ????' : 'Cloud: ????';
+  cloudBtn.textContent = (c.enabled && c.hasApiKey) ? 'Cloud: চালু' : 'Cloud: বন্ধ';
 }
 cloudBtn.onclick = async () => { cloudPanel.style.display = cloudPanel.style.display === 'none' ? 'flex' : 'none'; if (cloudPanel.style.display !== 'none') await loadCloud(); };
 cloudSave.onclick = async () => {
-  const payload = {
-    enabled: cloudEnabled.checked,
-    baseUrl: cloudBase.value.trim() || 'https://api.openai.com/v1',
-    apiKey: cloudKey.value.trim(),
-    model: cloudModel.value.trim() || 'gpt-4o-mini'
-  };
+  const payload = { enabled: cloudEnabled.checked, baseUrl: cloudBase.value.trim() || 'https://api.openai.com/v1', apiKey: cloudKey.value.trim(), model: cloudModel.value.trim() || 'gpt-4o-mini' };
   const saved = await window.kobita.setCloud(payload);
-  cloudBtn.textContent = (saved.enabled && saved.apiKey) ? 'Cloud: ????' : 'Cloud: ????';
-  stateEl.textContent = (saved.enabled && saved.apiKey) ? 'Cloud AI ???? ???' : 'Cloud AI ???? ???';
+  cloudBtn.textContent = (saved.enabled && saved.apiKey) ? 'Cloud: চালু' : 'Cloud: বন্ধ';
+  stateEl.textContent = (saved.enabled && saved.apiKey) ? 'Cloud AI চালু আছে' : 'Cloud AI বন্ধ আছে';
   cloudPanel.style.display = 'none';
 };
 
@@ -231,14 +258,15 @@ photoBtn.onclick = async () => {
   if (res.skipped) msg += ' ' + res.skipped + ' টি পড়া যায়নি।';
   addBubble(msg, false);
   await speak(msg);
-  stateEl.textContent = 'মাইক চাপো বা লিখে পাঠাও';
+  stateEl.textContent = conversation ? 'শুনছি...' : 'মাইক চাপো বা লিখে পাঠাও';
+  if (conversation) scheduleListen(300);
 };
 
 (async () => {
   bookInput.value = await window.kobita.lastBook() || '';
   await refreshStats();
   try { await loadCloud(); } catch (_) {}
-  addBubble('???????? ???????! ??? Kobita (Windows)? ????? ???? ?????, ??? ???? ?? ?????, ?? Cloud AI ???? ??? ?????? ?????? ????', false);
+  addBubble('আসসালামু আলাইকুম! আমি Kobita (Windows)। আমাকে লিখে শেখাও, ছবি থেকে বই পড়াও, বা Cloud AI চালু করে যেকোনো প্রশ্ন করো।', false);
 })();
 </script>
 </body>
