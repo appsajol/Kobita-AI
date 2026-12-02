@@ -86,13 +86,37 @@ async function refreshStats() {
   stats.textContent = 'শিখেছি: ' + s.learned + '  |  বইয়ের পাতা: ' + s.pages;
 }
 function isBangla(s) { return /[\u0980-\u09FF]/.test(s); }
+let cachedVoices = [];
+function refreshVoices() {
+  if (!('speechSynthesis' in window)) return;
+  cachedVoices = window.speechSynthesis.getVoices() || [];
+}
+if ('speechSynthesis' in window) {
+  refreshVoices();
+  window.speechSynthesis.onvoiceschanged = refreshVoices;
+}
+function pickFemaleVoice(lang) {
+  refreshVoices();
+  const l = String(lang || '').toLowerCase();
+  const base = l.split('-')[0];
+  const voices = cachedVoices.filter(v => String(v.lang || '').toLowerCase().startsWith(base));
+  const pool = voices.length ? voices : cachedVoices;
+  const female = pool.find(v => /female|zira|samantha|aria|jenny|nabanita|kalpana|hazel|susan|eva|heera|swara/i.test((v.name||'') + ' ' + (v.voiceURI||'')));
+  return female || pool.find(v => String(v.lang || '').toLowerCase().startsWith(base)) || pool[0] || null;
+}
 function speak(text) {
   return new Promise((resolve) => {
     if (!('speechSynthesis' in window)) return resolve();
     window.speechSynthesis.cancel();
+    refreshVoices();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = isBangla(text) ? 'bn-BD' : 'en-US';
-    speaking = true; micBtn.classList.add('speaking'); stateEl.textContent = 'বলছি...';
+    const lang = isBangla(text) ? 'bn-BD' : 'en-US';
+    u.lang = lang;
+    const v = pickFemaleVoice(lang);
+    if (v) u.voice = v;
+    u.pitch = 1.05;
+    u.rate = 0.95;
+    speaking = true; micBtn.classList.add('speaking'); stateEl.textContent = '????...';
     u.onend = () => { speaking = false; micBtn.classList.remove('speaking'); resolve(); };
     u.onerror = () => { speaking = false; micBtn.classList.remove('speaking'); resolve(); };
     window.speechSynthesis.speak(u);
@@ -119,25 +143,37 @@ function setupRecognition() {
   r.lang = voiceLang;
   r.interimResults = false;
   r.continuous = false;
-  r.onstart = () => { listening = true; micBtn.classList.add('listening'); stateEl.textContent = 'শুনছি...'; };
-  r.onend = () => { listening = false; micBtn.classList.remove('listening'); if (!speaking && stateEl.textContent === 'শুনছি...') stateEl.textContent = 'মাইক চাপো বা লিখে পাঠাও'; };
-  r.onerror = () => { listening = false; micBtn.classList.remove('listening'); stateEl.textContent = 'ভয়েস শোনা যায়নি, আবার চেষ্টা করো বা লিখে পাঠাও'; };
+  r.onstart = () => { listening = true; micBtn.classList.add('listening'); micBtn.textContent = '?????'; stateEl.textContent = '?????... ???? ????? ???? ???'; };
+  r.onend = () => { listening = false; micBtn.classList.remove('listening'); micBtn.textContent = '????'; if (!speaking && stateEl.textContent.startsWith('?????')) stateEl.textContent = '???? ???? ?? ???? ?????'; };
+  r.onerror = (e) => {
+    listening = false; micBtn.classList.remove('listening'); micBtn.textContent = '????';
+    const code = e && e.error ? e.error : '';
+    if (code === 'not-allowed' || code === 'service-not-allowed') stateEl.textContent = '?????? ?????? ???? Windows/????? ?????? permission ???? ????';
+    else if (code === 'audio-capture') stateEl.textContent = '???? ????? ?????? ???? ???????/??????? ??? ???? ?????';
+    else stateEl.textContent = '????? ???? ??????, ???? ?????? ??? ?? ???? ??????';
+  };
   r.onresult = (e) => { const said = e.results?.[0]?.[0]?.transcript || ''; if (said) handleText(said, true); };
   return r;
 }
-function startListening() {
-  if (speaking) window.speechSynthesis.cancel();
+async function startListening() {
+  if (speaking) { window.speechSynthesis.cancel(); speaking = false; micBtn.classList.remove('speaking'); }
   rec = setupRecognition();
-  if (!rec) { stateEl.textContent = 'এই পিসিতে Web Speech recognition নেই। টাইপ করে ব্যবহার করো।'; return; }
+  if (!rec) { stateEl.textContent = '?? ?????? Web Speech recognition ???? ???? ??? ??????? ????'; return; }
   rec.lang = voiceLang;
-  try { rec.start(); } catch (_) {}
+  try {
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      await navigator.mediaDevices.getUserMedia({ audio: true }).then(s => s.getTracks().forEach(t => t.stop())).catch(()=>{});
+    }
+  } catch (_) {}
+  try { rec.start(); } catch (e) { listening = false; micBtn.classList.remove('listening'); micBtn.textContent='????'; stateEl.textContent = '???? ???? ??? ??????, ???? ?????'; }
 }
 
-micBtn.onclick = () => {
-  if (listening) { try { rec && rec.stop(); } catch (_) {} conversation = false; talkBtn.textContent = 'কথোপকথন: বন্ধ'; return; }
-  if (speaking) { window.speechSynthesis.cancel(); speaking = false; micBtn.classList.remove('speaking'); return; }
-  startListening();
+micBtn.onclick = async () => {
+  if (listening) { try { rec && rec.stop(); } catch (_) {} conversation = false; talkBtn.textContent = '???????: ????'; stateEl.textContent = '???? ???? ??? ??????'; return; }
+  if (speaking) { window.speechSynthesis.cancel(); speaking = false; micBtn.classList.remove('speaking'); stateEl.textContent='???? ???? ?? ???? ?????'; return; }
+  await startListening();
 };
+
 talkBtn.onclick = () => { conversation = !conversation; talkBtn.textContent = conversation ? 'কথোপকথন: চালু' : 'কথোপকথন: বন্ধ'; if (conversation && !listening && !speaking) startListening(); };
 langBtn.onclick = () => { voiceLang = voiceLang === 'bn-BD' ? 'en-US' : 'bn-BD'; langBtn.textContent = voiceLang === 'bn-BD' ? 'ভাষা: বাংলা' : 'Language: English'; };
 send.onclick = async () => { const t = input.value; input.value = ''; await handleText(t, false); };

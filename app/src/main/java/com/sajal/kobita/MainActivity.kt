@@ -313,8 +313,37 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String?) {}
                 override fun onDone(id: String?) { ui.post { onSpeechDone() } }
+                @Deprecated("Deprecated in Java")
                 override fun onError(id: String?) { ui.post { onSpeechDone() } }
+                override fun onError(id: String?, errorCode: Int) { ui.post { onSpeechDone() } }
             })
+        }
+    }
+
+    private fun pickFemaleVoice(loc: Locale): android.speech.tts.Voice? {
+        if (!ttsReady) return null
+        return try {
+            val voices = tts.voices ?: return null
+            val lang = loc.language.lowercase(Locale.ROOT)
+            val country = loc.country.uppercase(Locale.ROOT)
+            val exact = voices.filter { v ->
+                val l = v.locale
+                !v.isNetworkConnectionRequired &&
+                    l.language.lowercase(Locale.ROOT) == lang &&
+                    (country.isEmpty() || l.country.uppercase(Locale.ROOT) == country)
+            }
+            val langOnly = if (exact.isNotEmpty()) exact else voices.filter { v ->
+                !v.isNetworkConnectionRequired && v.locale.language.lowercase(Locale.ROOT) == lang
+            }
+            val female = langOnly.firstOrNull { v ->
+                val n = (v.name + " " + v.locale.displayName).lowercase(Locale.ROOT)
+                n.contains("female") || n.contains("#female") || n.contains("zira") ||
+                    n.contains("samantha") || n.contains("aria") || n.contains("jenny") ||
+                    n.contains("nabanita") || n.contains("kalpana") || (n.contains("google") && n.contains("female"))
+            }
+            female ?: langOnly.firstOrNull()
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -326,10 +355,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val loc = if (brain.isBangla(text)) Locale("bn", "BD") else Locale.US
         val res = tts.setLanguage(loc)
         if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-            toast("এই ভাষার ভয়েস ফোনে নেই। ফোনের টেক্সট-টু-স্পিচ সেটিংসে ভাষা ডাউনলোড করো।")
+            toast("?? ????? ????? ???? ???? ????? ??????-??-????? ??????? ???? ??????? ????")
             setState(State.IDLE)
             return
         }
+        val v = pickFemaleVoice(loc)
+        if (v != null) {
+            try { tts.voice = v } catch (_: Exception) {}
+        }
+        try { tts.setPitch(1.05f); tts.setSpeechRate(0.95f) } catch (_: Exception) {}
         setState(State.SPEAKING)
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "kobita")
     }
