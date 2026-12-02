@@ -138,7 +138,7 @@ function registerPtt() {
   } catch (_) {}
 }
 
-async const ALLOWED_APPS = new Map([
+const ALLOWED_APPS = new Map([
   ['notepad', 'notepad.exe'],
   ['notepad.exe', 'notepad.exe'],
   ['calculator', 'calc.exe'],
