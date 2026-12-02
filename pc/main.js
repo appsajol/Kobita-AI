@@ -264,7 +264,7 @@ app.whenReady().then(() => {
     // simple memory capture
     const memEnabled = db.getSetting('memoryEnabled', 'true') !== 'false';
     if (memEnabled) {
-      const m1 = prompt.match(/(?:my name is|???? ???)\s+(.+)/i);
+      const m1 = prompt.match(/(?:my name is|আমার নাম)\s+(.+)/i);
       if (m1) db.addMemory('profile', `User name: ${m1[1].trim()}`, 'name');
     }
 
