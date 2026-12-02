@@ -199,7 +199,7 @@ $('actOpenApp').onclick=()=>confirmAgent('openApp',$('agentArg').value.trim());
 $('actOpenFolder').onclick=()=>confirmAgent('openFolder',$('agentArg').value.trim());
 $('actOpenUrl').onclick=()=>confirmAgent('openUrl',$('agentArg').value.trim());
 $('openNotepad').onclick=()=>confirmAgent('openApp','notepad.exe');
-$('openDocs').onclick=()=>confirmAgent('openFolder', (window.process?.env?.USERPROFILE||'') + '\\Documents');
+$('openDocs').onclick=()=>confirmAgent('openFolder','documents');
 
 window.kobita.onPtt(async()=>{ if($('setPttEnabled').checked===false) return; await startListening(); });
 window.kobita.onOcrProgress((p)=>setTask(`Reading page ${p.current}/${p.total}...`));

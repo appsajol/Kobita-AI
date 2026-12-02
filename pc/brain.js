@@ -4,13 +4,13 @@ class Brain {
     this.waitingPrompt = null;
     this.lastUsed = null;
     this.lastChunk = null;
-    this.stop = new Set(['the','a','an','is','are','of','to','and','in','it','what','who','was','did','his','her','কি','কী','কে','এই','এটা','ওটা','আর','তুমি','আমি','না','হ্যাঁ','কোন','কত','তার','তাঁর','তিনি','সে','বলো','বল','ওই','এখানে']);
-    this.pronouns = new Set(['তার','তাঁর','তাহার','তিনি','সে','ওর','his','her','he','she','their']);
-    this.authorWords = new Set(['কবি','লেখক','রচয়িতা','poet','author','writer']);
-    this.suffixes = ['গুলো','গুলি','দের','ের','টির','টার','টি','টা','কে','রা','র','ে','য়','ই','ও'];
-    this.wrongWords = ['ভুল','wrong','incorrect','ঠিক না','সঠিক না','হয়নি','হয় নি'];
-    this.skipWords = ['বাদ দাও','বাদ দিন','skip','never mind','থাক'];
-    this.teachPrefixes = ['মনে রাখো','মনে রাখ','জেনে রাখো','জেনে রাখ','remember that','remember'];
+    this.stop = new Set(['the','a','an','is','are','of','to','and','in','it','what','who','was','did','his','her','αªòαª┐','αªòαºÇ','αªòαºç','αªÅαªç','αªÅαªƒαª╛','αªôαªƒαª╛','αªåαª░','αªñαºüαª«αª┐','αªåαª«αª┐','αª¿αª╛','αª╣αºìαª»αª╛αªü','αªòαºïαª¿','αªòαªñ','αªñαª╛αª░','αªñαª╛αªüαª░','αªñαª┐αª¿αª┐','αª╕αºç','αª¼αª▓αºï','αª¼αª▓','αªôαªç','αªÅαªûαª╛αª¿αºç']);
+    this.pronouns = new Set(['αªñαª╛αª░','αªñαª╛αªüαª░','αªñαª╛αª╣αª╛αª░','αªñαª┐αª¿αª┐','αª╕αºç','αªôαª░','his','her','he','she','their']);
+    this.authorWords = new Set(['αªòαª¼αª┐','αª▓αºçαªûαªò','αª░αªÜαª»αª╝αª┐αªñαª╛','poet','author','writer']);
+    this.suffixes = ['αªùαºüαª▓αºï','αªùαºüαª▓αª┐','αªªαºçαª░','αºçαª░','αªƒαª┐αª░','αªƒαª╛αª░','αªƒαª┐','αªƒαª╛','αªòαºç','αª░αª╛','αª░','αºç','αª»αª╝','αªç','αªô'];
+    this.wrongWords = ['αª¡αºüαª▓','wrong','incorrect','αªáαª┐αªò αª¿αª╛','αª╕αªáαª┐αªò αª¿αª╛','αª╣αª»αª╝αª¿αª┐','αª╣αª»αª╝ αª¿αª┐'];
+    this.skipWords = ['αª¼αª╛αªª αªªαª╛αªô','αª¼αª╛αªª αªªαª┐αª¿','skip','never mind','αªÑαª╛αªò'];
+    this.teachPrefixes = ['αª«αª¿αºç αª░αª╛αªûαºï','αª«αª¿αºç αª░αª╛αªû','αª£αºçαª¿αºç αª░αª╛αªûαºï','αª£αºçαª¿αºç αª░αª╛αªû','remember that','remember'];
   }
 
   isBangla(s) { return /[\u0980-\u09FF]/.test(s); }
@@ -41,7 +41,7 @@ class Brain {
   replyText(bn, en, forBangla) { const r = forBangla ? bn : en; this.db.addHistory('bot', r); return r; }
 
   directFact(text) {
-    const t = String(text).trim().replace(/[।.!]+$/g, '');
+    const t = String(text).trim().replace(/[αÑñ.!]+$/g, '');
     const low = t.toLowerCase();
     for (const p of this.teachPrefixes) {
       if (low.startsWith(p)) {
@@ -50,9 +50,9 @@ class Brain {
         return [rest, rest];
       }
     }
-    const m = t.match(/^আমার\s+(.+?)\s+(.+)$/);
-    if (m && !t.includes('?') && !t.includes('কী') && !t.includes('কি')) {
-      return ['আমার ' + m[1] + ' কী', 'তোমার ' + m[1] + ' ' + m[2]];
+    const m = t.match(/^αªåαª«αª╛αª░\s+(.+?)\s+(.+)$/);
+    if (m && !t.includes('?') && !t.includes('αªòαºÇ') && !t.includes('αªòαª┐')) {
+      return ['αªåαª«αª╛αª░ ' + m[1] + ' αªòαºÇ', 'αªñαºïαª«αª╛αª░ ' + m[1] + ' ' + m[2]];
     }
     const e = t.match(/^my\s+(.+?)\s+is\s+(.+)$/i);
     if (e) return ['what is my ' + e[1], 'Your ' + e[1] + ' is ' + e[2]];
@@ -66,7 +66,7 @@ class Brain {
     const prev = this.lastChunk;
     const followUp = prev && this.tokens(text).some((t) => this.pronouns.has(t));
     const ctxW = followUp && prev ? this.words(prev.text) : new Set();
-    const authorQ = [...newW].some((w) => w.startsWith('লিখ') || w.startsWith('রচ') || w === 'wrote' || w === 'write');
+    const authorQ = [...newW].some((w) => w.startsWith('αª▓αª┐αªû') || w.startsWith('αª░αªÜ') || w === 'wrote' || w === 'write');
     let best = null, bestScore = 0, bestMatches = 0;
     for (const c of all) {
       if (followUp && prev && c.id === prev.id) continue;
@@ -93,30 +93,30 @@ class Brain {
     const wp = this.waitingPrompt;
     if (wp) {
       this.waitingPrompt = null;
-      if (this.isSkip(low)) return this.replyText('ঠিক আছে, বাদ দিলাম।', 'Okay, skipped.', bn);
+      if (this.isSkip(low)) return this.replyText('αªáαª┐αªò αªåαª¢αºç, αª¼αª╛αªª αªªαª┐αª▓αª╛αª«αÑñ', 'Okay, skipped.', bn);
       this.db.addLearned(wp, text);
-      return this.replyText('ধন্যবাদ, আমি এটা শিখে নিলাম। এখন থেকে এই প্রশ্নের উত্তরে এটাই বলব।', 'Thank you, I have learned this. I will answer this way from now on.', bn);
+      return this.replyText('αªºαª¿αºìαª»αª¼αª╛αªª, αªåαª«αª┐ αªÅαªƒαª╛ αª╢αª┐αªûαºç αª¿αª┐αª▓αª╛αª«αÑñ αªÅαªûαª¿ αªÑαºçαªòαºç αªÅαªç αª¬αºìαª░αª╢αºìαª¿αºçαª░ αªëαªñαºìαªñαª░αºç αªÅαªƒαª╛αªç αª¼αª▓αª¼αÑñ', 'Thank you, I have learned this. I will answer this way from now on.', bn);
     }
 
     if (this.isWrongMessage(low)) {
       const l = this.lastUsed;
       if (l) {
         this.db.remove(l.id); this.lastUsed = null; this.waitingPrompt = l.prompt;
-        return this.replyText('দুঃখিত, ভুল উত্তরটা সরিয়ে দিলাম। সঠিক উত্তরটা কী হবে বলে দাও।', 'Sorry, I removed the wrong answer. Please tell me the correct answer.', this.isBangla(l.prompt));
+        return this.replyText('αªªαºüαªâαªûαª┐αªñ, αª¡αºüαª▓ αªëαªñαºìαªñαª░αªƒαª╛ αª╕αª░αª┐αª»αª╝αºç αªªαª┐αª▓αª╛αª«αÑñ αª╕αªáαª┐αªò αªëαªñαºìαªñαª░αªƒαª╛ αªòαºÇ αª╣αª¼αºç αª¼αª▓αºç αªªαª╛αªôαÑñ', 'Sorry, I removed the wrong answer. Please tell me the correct answer.', this.isBangla(l.prompt));
       }
       const c = this.lastChunk;
       if (c) {
         this.lastChunk = null;
-        return this.replyText('দুঃখিত, বইয়ের ওই অংশটা মিলেনি। অন্যভাবে প্রশ্নটা করো, আর চাইলে সঠিক উত্তরটা বলে দাও, আমি মনে রাখব।', 'Sorry, that part of the book did not match. Ask in another way, or tell me the correct answer and I will remember it.', bn);
+        return this.replyText('αªªαºüαªâαªûαª┐αªñ, αª¼αªçαª»αª╝αºçαª░ αªôαªç αªàαªéαª╢αªƒαª╛ αª«αª┐αª▓αºçαª¿αª┐αÑñ αªàαª¿αºìαª»αª¡αª╛αª¼αºç αª¬αºìαª░αª╢αºìαª¿αªƒαª╛ αªòαª░αºï, αªåαª░ αªÜαª╛αªçαª▓αºç αª╕αªáαª┐αªò αªëαªñαºìαªñαª░αªƒαª╛ αª¼αª▓αºç αªªαª╛αªô, αªåαª«αª┐ αª«αª¿αºç αª░αª╛αªûαª¼αÑñ', 'Sorry, that part of the book did not match. Ask in another way, or tell me the correct answer and I will remember it.', bn);
       }
     }
 
     const fact = this.directFact(text);
-    if (fact) { this.db.addLearned(fact[0], fact[1]); return this.replyText('ঠিক আছে, মনে রাখলাম।', 'Okay, I will remember that.', bn); }
+    if (fact) { this.db.addLearned(fact[0], fact[1]); return this.replyText('αªáαª┐αªò αªåαª¢αºç, αª«αª¿αºç αª░αª╛αªûαª▓αª╛αª«αÑñ', 'Okay, I will remember that.', bn); }
 
-    if (low.includes('কী শিখেছ') || low.includes('কি শিখেছ') || low.includes('what have you learned')) {
+    if (low.includes('αªòαºÇ αª╢αª┐αªûαºçαª¢') || low.includes('αªòαª┐ αª╢αª┐αªûαºçαª¢') || low.includes('what have you learned')) {
       const n = this.db.vocabSize(), p = this.db.pageCount();
-      return this.replyText('আমি এখন পর্যন্ত ' + n + ' টি কথা শিখেছি আর বইয়ের ' + p + ' টি পাতা পড়েছি।', 'So far I have learned ' + n + ' things and read ' + p + ' book pages.', bn);
+      return this.replyText('αªåαª«αª┐ αªÅαªûαª¿ αª¬αª░αºìαª»αª¿αºìαªñ ' + n + ' αªƒαª┐ αªòαªÑαª╛ αª╢αª┐αªûαºçαª¢αª┐ αªåαª░ αª¼αªçαª»αª╝αºçαª░ ' + p + ' αªƒαª┐ αª¬αª╛αªñαª╛ αª¬αªíαª╝αºçαª¢αª┐αÑñ', 'So far I have learned ' + n + ' things and read ' + p + ' book pages.', bn);
     }
 
     const newW = this.words(text);
@@ -134,12 +134,12 @@ class Brain {
     if (hit) {
       this.lastChunk = hit; this.lastUsed = null;
       const body = hit.text.length > 350 ? hit.text.slice(0,350) + '...' : hit.text;
-      const r = bn ? 'বইয়ে যা পেয়েছি (বই: ' + hit.book + ', পাতা ' + hit.page + '):\n' + body : 'Found in the book (' + hit.book + ', page ' + hit.page + '):\n' + body;
+      const r = bn ? 'αª¼αªçαª»αª╝αºç αª»αª╛ αª¬αºçαª»αª╝αºçαª¢αª┐ (αª¼αªç: ' + hit.book + ', αª¬αª╛αªñαª╛ ' + hit.page + '):\n' + body : 'Found in the book (' + hit.book + ', page ' + hit.page + '):\n' + body;
       this.db.addHistory('bot', r); return r;
     }
 
     this.waitingPrompt = text; this.lastUsed = null; this.lastChunk = null;
-    return this.replyText('আমার কাছে এই তথ্যটি নেই, দুঃখিত, আমি উত্তরটি দিতে পারব না। তবে তুমি যদি উত্তরটি আমাকে জানিয়ে রাখো, আমি এটা মনে রাখতে পারব। (বাদ দিতে চাইলে "বাদ দাও" বলো।)', 'I\'m sorry, I don\'t have this information, so I can\'t answer it. But if you tell me the answer, I will remember it. (Say "skip" if you don\'t want to teach me.)', bn);
+    return this.replyText('αªåαª«αª╛αª░ αªòαª╛αª¢αºç αªÅαªç αªñαªÑαºìαª»αªƒαª┐ αª¿αºçαªç, αªªαºüαªâαªûαª┐αªñ, αªåαª«αª┐ αªëαªñαºìαªñαª░αªƒαª┐ αªªαª┐αªñαºç αª¬αª╛αª░αª¼ αª¿αª╛αÑñ αªñαª¼αºç αªñαºüαª«αª┐ αª»αªªαª┐ αªëαªñαºìαªñαª░αªƒαª┐ αªåαª«αª╛αªòαºç αª£αª╛αª¿αª┐αª»αª╝αºç αª░αª╛αªûαºï, αªåαª«αª┐ αªÅαªƒαª╛ αª«αª¿αºç αª░αª╛αªûαªñαºç αª¬αª╛αª░αª¼αÑñ (αª¼αª╛αªª αªªαª┐αªñαºç αªÜαª╛αªçαª▓αºç "αª¼αª╛αªª αªªαª╛αªô" αª¼αª▓αºïαÑñ)', 'I\'m sorry, I don\'t have this information, so I can\'t answer it. But if you tell me the answer, I will remember it. (Say "skip" if you don\'t want to teach me.)', bn);
   }
 }
 

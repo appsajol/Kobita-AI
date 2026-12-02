@@ -129,7 +129,7 @@ function registerPtt() {
   } catch (_) {}
 }
 
-function runAgentAction(payload = {}) {
+async function runAgentAction(payload = {}) {
   const action = String(payload.action || '');
   const arg = String(payload.arg || '').trim();
   const dangerous = ['delete', 'format', 'shutdown', 'rm', 'rmdir', 'del'];
@@ -144,8 +144,12 @@ function runAgentAction(payload = {}) {
     }
     if (action === 'openFolder') {
       if (!arg) return { ok:false, message:'No folder specified' };
-      shell.openPath(arg);
-      return { ok:true, message:`Opened folder ${arg}` };
+      let target = arg;
+      if (arg.toLowerCase() === 'documents') target = app.getPath('documents');
+      if (arg.toLowerCase() === 'desktop') target = app.getPath('desktop');
+      if (arg.toLowerCase() === 'downloads') target = app.getPath('downloads');
+      await shell.openPath(target);
+      return { ok:true, message:`Opened folder ${target}` };
     }
     if (action === 'openUrl') {
       if (!arg) return { ok:false, message:'No URL specified' };
