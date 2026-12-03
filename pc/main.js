@@ -312,7 +312,7 @@ Relevant memories:\n${mem || '- none'}`;
 
     const memEnabled = db.getSetting('memoryEnabled', 'true') !== 'false';
     if (memEnabled) {
-      const m1 = prompt.match(/(?:my name is|???? ???)\s+(.+)/i);
+      const m1 = prompt.match(/(?:my name is|\u0986\u09AE\u09BE\u09B0 \u09A8\u09BE\u09AE)\s+(.+)/i);
       if (m1) db.addMemory('profile', `User name: ${m1[1].trim()}`, 'name');
     }
 
