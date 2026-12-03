@@ -197,7 +197,7 @@ async function runAgentAction(payload = {}) {
       if (alias === 'downloads') target = app.getPath('downloads');
       if (!isPermittedPath(target)) return { ok:false, message:'Folder outside permitted directories.' };
       const err = await shell.openPath(target);
-      if (err) return { ok:false, message: err };
+      if (err) return { ok:false, message: String(err) };
       return { ok:true, message:`Opened folder ${target}` };
     }
     if (action === 'openUrl') {
@@ -209,7 +209,7 @@ async function runAgentAction(payload = {}) {
     if (action === 'createTextFile') {
       const target = arg || path.join(app.getPath('documents'), 'kobita-note.txt');
       if (!isPermittedPath(target)) return { ok:false, message:'File path outside permitted directories.' };
-      if (fs.existsSync(target) && !payload?.overwrite) return { ok:false, message:'File already exists. Overwrite not allowed without explicit confirmation.' };
+      if (fs.existsSync(target) && !payload?.overwrite) return { ok:false, message:'File already exists. Choose a new file name/path.' };
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, String(payload?.content || ''), 'utf8');
       return { ok:true, message:`Created ${target}` };
@@ -357,7 +357,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('kobita:showMain', () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } });
   ipcMain.handle('kobita:toggleFloat', (_e, show) => { if (show) createFloatWindow().show(); else if (floatWin && !floatWin.isDestroyed()) floatWin.hide(); db.setSetting('floatEnabled', show ? 'true':'false'); return true; });
-  ipcMain.handle('kobita:agentAction', async (_e, payload) => runAgentAction(payload));
+  ipcMain.handle('kobita:agentAction', async (_e, payload) => { try { return await runAgentAction(payload); } catch(e){ log('agentAction',e); return { ok:false, message: e.message || String(e) }; } });
   ipcMain.handle('kobita:setFloatIgnoreMouse', (_e, ignore) => { if (floatWin && !floatWin.isDestroyed()) floatWin.setIgnoreMouseEvents(!!ignore, { forward: true }); });
   ipcMain.handle('kobita:systemInfo', async () => {
     const os = require('os');

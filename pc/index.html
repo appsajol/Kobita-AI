@@ -45,7 +45,11 @@
     <div class="section"><h3>Quick Skills</h3>
       <div class="row">
         <button id="openNotepad">Open Notepad</button>
+        <button id="openCalc">Open Calculator</button>
+        <button id="openExplorer">Open Explorer</button>
+        <button id="openBrowser">Open Browser</button>
         <button id="openDocs">Open Documents</button>
+        <button id="openDownloads">Open Downloads</button>
       </div>
       <div class="small">Computer actions require user confirmation.</div>
     </div>
@@ -116,12 +120,16 @@
     <div class="section"><h3>Memory</h3><div id="memInfo" class="small"></div></div>
     <div class="section"><h3>Computer Control</h3>
       <div class="field"><input id="agentArg" placeholder="App/folder/url/file path" /></div>
+      <div class="field"><input id="agentContent" placeholder="Optional: text content for file create" /></div>
       <div class="row">
         <button id="actOpenApp">Open App</button>
         <button id="actOpenFolder">Open Folder</button>
         <button id="actOpenUrl">Open URL</button>
+        <button id="actListFiles">List Files</button>
+        <button id="actReadFile">Read File</button>
+        <button id="actCreateFile">Create Text File</button>
       </div>
-      <div class="small" style="margin-top:8px">Actions require confirmation. Dangerous actions blocked. Allowed apps: notepad/calculator/explorer/chrome/edge.</div>
+      <div class="small" style="margin-top:8px">Actions require confirmation. Dangerous actions blocked. Allowed apps: notepad/calculator/explorer/browser/edge. File ops limited to Documents/Desktop/Downloads/app data.</div>
       <div id="agentOut" class="small" style="margin-top:8px"></div>
     </div>
     <div class="section"><h3>System Info</h3><div id="sysInfo" class="small">Loading...</div><div class="row" style="margin-top:6px"><button id="sysRefresh">Refresh</button></div></div>
@@ -130,6 +138,7 @@
 </div>
 <script>
 const $ = (id)=>document.getElementById(id);
+function bind(id, fn){ const el=$(id); if(!el){ console.warn('Missing element',id); return; } el.onclick=async(...a)=>{ try{ await fn(...a); }catch(e){ console.error(id,e); setTask('Error: '+(e&&e.message?e.message:e)); } }; }
 const chatView=$('chatView'), memoryView=$('memoryView'), settingsView=$('settingsView');
 const orb=$('orb'), statusText=$('statusText'), taskText=$('taskText');
 let state={settings:{},messages:[],conversations:[],memories:[]};
@@ -176,35 +185,57 @@ async function startListening(){ if(listening||speaking) return; clearTimeout(re
   rec=setupRec(); if(!rec){ setTask('Speech recognition unavailable in this WebView. Typing still works.'); return; } try{ rec.start(); }catch(e){ setTask('Could not start mic: '+(e.message||e)); }
 }
 
-$('micBtn').onclick=async()=>{ if(listening){ conversation=false; $('talkBtn').textContent='Conversation: Off'; try{rec.stop()}catch(_){ } return; } if(speaking){ try{speechSynthesis.cancel()}catch(_){ } speaking=false; setOrb('','Idle'); return; } await startListening(); };
-$('talkBtn').onclick=async()=>{ conversation=!conversation; $('talkBtn').textContent='Conversation: '+(conversation?'On':'Off'); if(conversation) await startListening(); else { clearTimeout(restartTimer); try{rec&&rec.stop()}catch(_){ } if(!speaking) {setOrb('','Idle'); setTask('Ready.');} } };
-$('stopBtn').onclick=()=>{ conversation=false; $('talkBtn').textContent='Conversation: Off'; clearTimeout(restartTimer); try{rec&&rec.stop()}catch(_){ } try{speechSynthesis.cancel()}catch(_){ } speaking=false; listening=false; setOrb('','Idle'); setTask('Stopped.'); };
-$('langBtn').onclick=()=>{ voiceLang = voiceLang==='bn-BD'?'en-US':'bn-BD'; $('langBtn').textContent='Language: '+(voiceLang==='bn-BD'?'BN':'EN'); };
-$('sendBtn').onclick=async()=>{ const t=$('input').value; $('input').value=''; await handleText(t,false); };
+bind('micBtn',async()=>{ if(listening){ conversation=false; $('talkBtn').textContent='Conversation: Off'; try{rec.stop()}catch(_){ } return; } if(speaking){ try{speechSynthesis.cancel()}catch(_){ } speaking=false; setOrb('','Idle'); return; } await startListening(); };
+bind('talkBtn',async()=>{ conversation=!conversation; $('talkBtn').textContent='Conversation: '+(conversation?'On':'Off'); if(conversation) await startListening(); else { clearTimeout(restartTimer); try{rec&&rec.stop()}catch(_){ } if(!speaking) {setOrb('','Idle'); setTask('Ready.');} } };
+bind('stopBtn',()=>{ conversation=false; $('talkBtn').textContent='Conversation: Off'; clearTimeout(restartTimer); try{rec&&rec.stop()}catch(_){ } try{speechSynthesis.cancel()}catch(_){ } speaking=false; listening=false; setOrb('','Idle'); setTask('Stopped.'); };
+bind('langBtn',()=>{ voiceLang = voiceLang==='bn-BD'?'en-US':'bn-BD'; $('langBtn').textContent='Language: '+(voiceLang==='bn-BD'?'BN':'EN'); };
+bind('sendBtn',async()=>{ const t=$('input').value; $('input').value=''; await handleText(t,false); };
 $('input').addEventListener('keydown',e=>{ if(e.key==='Enter') $('sendBtn').click(); });
 
-$('newChatBtn').onclick=async()=>{ await window.kobita.newConversation(); await loadState(); showView('chat'); };
-$('showChatBtn').onclick=()=>showView('chat'); $('showMemoryBtn').onclick=()=>showView('memory'); $('showSettingsBtn').onclick=()=>showView('settings');
-$('toggleFloatBtn').onclick=async()=>{ const on=$('toggleFloatBtn').textContent.includes('Off'); await window.kobita.toggleFloat(on); $('toggleFloatBtn').textContent='Floating Character: '+(on?'On':'Off'); $('setFloatEnabled').checked=on; await window.kobita.setSetting('floatEnabled', on?'true':'false'); };
+bind('newChatBtn',async()=>{ await window.kobita.newConversation(); await loadState(); showView('chat'); };
+bind('showChatBtn',()=>showView('chat'); bind('showMemoryBtn',()=>showView('memory'); bind('showSettingsBtn',()=>showView('settings');
+bind('toggleFloatBtn',async()=>{ const on=$('toggleFloatBtn').textContent.includes('Off'); await window.kobita.toggleFloat(on); $('toggleFloatBtn').textContent='Floating Character: '+(on?'On':'Off'); $('setFloatEnabled').checked=on; await window.kobita.setSetting('floatEnabled', on?'true':'false'); };
 
 async function loadMemories(){ state.memories=await window.kobita.listMemories($('memSearch').value||''); renderMemories(state.memories); $('memInfo').textContent=`Memories: ${state.memories.length}\nAuto memory: ${$('setMemoryEnabled').checked?'on':'off'}`; }
-$('memRefresh').onclick=loadMemories; $('memAdd').onclick=async()=>{ const c=$('memNew').value.trim(); if(!c) return; state.memories=await window.kobita.addMemory({kind:'note',content:c,tags:''}); $('memNew').value=''; renderMemories(state.memories); };
-$('memExport').onclick=()=>window.kobita.exportMemories(); $('memImport').onclick=async()=>{ const r=await window.kobita.importMemories(); if(r?.memories){state.memories=r.memories; renderMemories(state.memories);} };
-$('memPause').onclick=async()=>{ const on=$('setMemoryEnabled').checked; $('setMemoryEnabled').checked=!on; await window.kobita.setSetting('memoryEnabled', (!on)?'true':'false'); $('memChip').textContent='Memory: '+((!on)?'on':'off'); };
+bind('memRefresh',loadMemories; bind('memAdd',async()=>{ const c=$('memNew').value.trim(); if(!c) return; state.memories=await window.kobita.addMemory({kind:'note',content:c,tags:''}); $('memNew').value=''; renderMemories(state.memories); };
+bind('memExport',()=>window.kobita.exportMemories(); bind('memImport',async()=>{ const r=await window.kobita.importMemories(); if(r?.memories){state.memories=r.memories; renderMemories(state.memories);} };
+bind('memPause',async()=>{ const on=$('setMemoryEnabled').checked; $('setMemoryEnabled').checked=!on; await window.kobita.setSetting('memoryEnabled', (!on)?'true':'false'); $('memChip').textContent='Memory: '+((!on)?'on':'off'); };
 
-$('saveSettings').onclick=async()=>{ const pairs={userName:$('setUserName').value,aiName:$('setAiName').value,persona:$('setPersona').value,style:$('setStyle').value,preferredLang:$('setLang').value,voicePref:$('setVoice').value,pttShortcut:$('setPtt').value,pttEnabled:$('setPttEnabled').checked?'true':'false',floatEnabled:$('setFloatEnabled').checked?'true':'false',memoryEnabled:$('setMemoryEnabled').checked?'true':'false'}; for(const [k,v] of Object.entries(pairs)) await window.kobita.setSetting(k,v); await window.kobita.toggleFloat($('setFloatEnabled').checked); await loadState(); setTask('Settings saved.'); };
+bind('saveSettings',async()=>{ const pairs={userName:$('setUserName').value,aiName:$('setAiName').value,persona:$('setPersona').value,style:$('setStyle').value,preferredLang:$('setLang').value,voicePref:$('setVoice').value,pttShortcut:$('setPtt').value,pttEnabled:$('setPttEnabled').checked?'true':'false',floatEnabled:$('setFloatEnabled').checked?'true':'false',memoryEnabled:$('setMemoryEnabled').checked?'true':'false'}; for(const [k,v] of Object.entries(pairs)) await window.kobita.setSetting(k,v); await window.kobita.toggleFloat($('setFloatEnabled').checked); await loadState(); setTask('Settings saved.'); };
 async function loadCloud(){ const c=await window.kobita.getCloud(); $('cloudBase').value=c.baseUrl||'https://api.openai.com/v1'; $('cloudModel').value=c.model||'gpt-4o-mini'; $('cloudEnabled').checked=!!c.enabled; $('cloudKey').value=c.hasApiKey?'***saved***':''; }
-$('saveCloud').onclick=async()=>{ await window.kobita.setCloud({enabled:$('cloudEnabled').checked,baseUrl:$('cloudBase').value,apiKey:$('cloudKey').value,model:$('cloudModel').value}); setTask('Cloud settings saved.'); };
+bind('saveCloud',async()=>{ await window.kobita.setCloud({enabled:$('cloudEnabled').checked,baseUrl:$('cloudBase').value,apiKey:$('cloudKey').value,model:$('cloudModel').value}); setTask('Cloud settings saved.'); };
 
-async function confirmAgent(action,arg){ if(!arg) { alert('Enter app/folder/url first'); return; } if(!confirm(`Allow Kobita to perform action: ${action} on \"${arg}\"?`)) return; setTask(`Running: ${action}...`); const r=await window.kobita.agentAction({action,arg}); $('agentOut').textContent=(r.ok?'✅ ':'❌ ')+r.message; setTask(r.ok?'Task completed.':'Task failed.'); }
-$('actOpenApp').onclick=()=>confirmAgent('openApp',$('agentArg').value.trim());
-$('actOpenFolder').onclick=()=>confirmAgent('openFolder',$('agentArg').value.trim());
-$('actOpenUrl').onclick=()=>confirmAgent('openUrl',$('agentArg').value.trim());
-$('openNotepad').onclick=()=>confirmAgent('openApp','notepad.exe');
-$('openDocs').onclick=()=>confirmAgent('openFolder','documents');
+async function confirmAgent(action,arg,content=''){ 
+  const a=String(action||''); const v=String(arg||'').trim();
+  if(!v){ alert('Enter app/folder/url/file path first'); return; }
+  if(!confirm(`Allow Kobita to perform action: ${a} on "${v}"?`)) return;
+  setTask(`Running: ${a}...`);
+  try {
+    const r=await window.kobita.agentAction({action:a,arg:v,content:String(content||'')});
+    $('agentOut').textContent=(r && r.ok ? 'OK: ' : 'ERR: ') + ((r && r.message) ? r.message : 'Unknown result');
+    setTask(r && r.ok ? 'Task completed.' : 'Task failed.');
+  } catch(e) {
+    $('agentOut').textContent='ERR: '+(e && e.message ? e.message : String(e));
+    setTask('Task failed.');
+  }
+}
+bind('actOpenApp',()=>confirmAgent('openApp',$('agentArg').value.trim());
+bind('actOpenFolder',()=>confirmAgent('openFolder',$('agentArg').value.trim());
+bind('actOpenUrl',()=>confirmAgent('openUrl',$('agentArg').value.trim());
+bind('actListFiles',()=>confirmAgent('listFiles',$('agentArg').value.trim()||'documents');
+bind('actReadFile',()=>confirmAgent('readFile',$('agentArg').value.trim());
+bind('actCreateFile',()=>confirmAgent('createTextFile',$('agentArg').value.trim(), $('agentContent').value);
+bind('openNotepad',()=>confirmAgent('openApp','notepad.exe');
+bind('openCalc',()=>confirmAgent('openApp','calculator');
+bind('openExplorer',()=>confirmAgent('openApp','explorer');
+bind('openBrowser',()=>confirmAgent('openApp','browser');
+bind('openDocs',()=>confirmAgent('openFolder','documents');
+bind('openDownloads',()=>confirmAgent('openFolder','downloads');
 
-window.kobita.onPtt(async()=>{ if($('setPttEnabled').checked===false) return; await startListening(); });
-window.kobita.onOcrProgress((p)=>setTask(`Reading page ${p.current}/${p.total}...`));
+window.kobita.onPtt(async()=>{ try{ if($('setPttEnabled').checked===false) return; await startListening(); }catch(e){ setTask('PTT error: '+(e.message||e)); } });
+window.kobita.onOcrProgress((p)=>{ try{ setTask(`Reading page ${p.current}/${p.total}...`); }catch(_){} });
+window.addEventListener('error', (e)=>{ console.error(e.error||e.message); setTask('UI error: '+(e.message||'unknown')); });
+window.addEventListener('unhandledrejection', (e)=>{ console.error(e.reason); setTask('Error: '+(e.reason?.message||e.reason||'unknown')); });
 async function refreshStats(){ const s=await window.kobita.stats(); memInfo.textContent=Memories: \nLearned:  | Book pages: ; }
 async function loadSystemInfo(){ try{ const i=await window.kobita.systemInfo(); const used=i.totalMem-i.freeMem; const pct=n=> (n/1024/1024/1024).toFixed(1)+' GB'; sysInfo.textContent=OS:   ()\nCPU:  ( cores)\nRAM:  /  used\nDisk C: \nBattery: \nApp: ; }catch(e){ sysInfo.textContent='System info unavailable: '+(e.message||e); } }
 async function loadPlugins(){ try{ const items=await window.kobita.pluginsList(); const el=pluginList; if(!items.length){ el.textContent='No plugins installed.'; return;} el.innerHTML=''; for(const p of items){ const d=document.createElement('div'); d.style.marginBottom='8px'; d.innerHTML=<div><strong></strong> v </div><div class='small'></div><div class='row' style='margin-top:4px'><button data-a='tog'></button><button data-a='rm' class='danger'>Remove</button></div>; d.querySelector('[data-a=tog]').onclick=async()=>{ await window.kobita.pluginsSetEnabled(p.id,!p.enabled); loadPlugins(); }; d.querySelector('[data-a=rm]').onclick=async()=>{ if(!confirm('Remove plugin '+p.name+'?')) return; await window.kobita.pluginsRemove(p.id); loadPlugins(); }; el.appendChild(d);} }catch(e){ pluginList.textContent='Plugin load failed: '+(e.message||e); } }
