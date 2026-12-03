@@ -16,14 +16,21 @@ class Db {
     this.db.exec(`CREATE TABLE IF NOT EXISTS conversations (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, ts INTEGER)`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER, role TEXT, content TEXT, ts INTEGER)`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS plugins (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, version TEXT, description TEXT, permissions TEXT, enabled INTEGER DEFAULT 0, source TEXT, installedAt INTEGER)`);
+    try { this.db.exec(`ALTER TABLE plugins ADD COLUMN path TEXT`); } catch (_) {}
   }
 
-  listPlugins() { return this.db.prepare('SELECT * FROM plugins ORDER BY id DESC').all(); }
+  listPlugins() { return this.db.prepare('SELECT * FROM plugins ORDER BY id DESC').all().map(p=>({ ...p, enabled: !!p.enabled })); }
+  getPlugin(id) { const p=this.db.prepare('SELECT * FROM plugins WHERE id=?').get(Number(id)); return p?{...p, enabled:!!p.enabled}:null; }
   addPlugin(p={}) {
     const name=String(p.name||'').trim(); if(!name) return null;
-    const info=this.db.prepare('INSERT INTO plugins(name,version,description,permissions,enabled,source,installedAt) VALUES(?,?,?,?,?,?,?)')
-      .run(name,String(p.version||'0.0.0'),String(p.description||''),String(p.permissions||''),p.enabled?1:0,String(p.source||'local'),Date.now());
+    const info=this.db.prepare('INSERT INTO plugins(name,version,description,permissions,enabled,source,installedAt,path) VALUES(?,?,?,?,?,?,?,?)')
+      .run(name,String(p.version||'0.0.0'),String(p.description||''),String(p.permissions||''),p.enabled?1:0,String(p.source||'local'),Date.now(), String(p.path||''));
     return info.lastInsertRowid;
+  }
+  upsertPluginByPath(name, version, description, pluginPath) {
+    const ex = this.db.prepare('SELECT id FROM plugins WHERE path=?').get(String(pluginPath));
+    if (ex) { this.db.prepare('UPDATE plugins SET name=?,version=?,description=? WHERE id=?').run(String(name),String(version||'0.0.0'),String(description||''),ex.id); return ex.id; }
+    return this.addPlugin({ name, version, description, source:'local', enabled:1, path: pluginPath, permissions:'' });
   }
   setPluginEnabled(id, enabled) { this.db.prepare('UPDATE plugins SET enabled=? WHERE id=?').run(enabled?1:0, Number(id)); }
   removePlugin(id) { this.db.prepare('DELETE FROM plugins WHERE id=?').run(Number(id)); }

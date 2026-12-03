@@ -100,6 +100,14 @@
         <label><input type="checkbox" id="setMemoryEnabled" /> Enable automatic memory</label>
         <div class="row" style="margin-top:8px"><button id="saveSettings" class="primary">Save Settings</button></div>
       </div>
+      <div class="section"><h3>Local LLM (Offline, OpenAI-compatible)</h3>
+        <div class="small" style="margin-bottom:8px">Use a local server like Ollama/LM Studio. Example: http://127.0.0.1:11434/v1 with model llama3.2:3b. No data leaves your machine.</div>
+        <div class="field"><label>Base URL</label><input id="llmBase" placeholder="http://127.0.0.1:11434/v1" /></div>
+        <div class="field"><label>Model</label><input id="llmModel" placeholder="llama3.2:3b" /></div>
+        <div class="field"><label>API Key (optional)</label><input id="llmKey" type="password" /></div>
+        <label><input type="checkbox" id="llmEnabled" /> Enable Local LLM</label>
+        <div class="row" style="margin-top:8px"><button id="saveLlm">Save Local LLM</button></div>
+      </div>
       <div class="section"><h3>Cloud AI (Optional)</h3>
         <div class="field"><label>Base URL</label><input id="cloudBase" placeholder="https://api.openai.com/v1" /></div>
         <div class="field"><label>API Key</label><input id="cloudKey" type="password" /></div>
@@ -133,7 +141,7 @@
       <div id="agentOut" class="small" style="margin-top:8px"></div>
     </div>
     <div class="section"><h3>System Info</h3><div id="sysInfo" class="small">Loading...</div><div class="row" style="margin-top:6px"><button id="sysRefresh">Refresh</button></div></div>
-    <div class="section"><h3>Plugins</h3><div id="pluginList" class="small"></div><div class="small" style="margin-top:6px">Plugin foundation: local metadata/enable/disable/remove only. No untrusted auto-execution.</div></div>
+    <div class="section"><h3>Plugins</h3><div class="row" style="margin-bottom:8px"><button id="pluginInstall">Install Plugin Folder</button><button id="pluginRefresh">Refresh</button></div><div id="pluginList" class="small"></div><div class="small" style="margin-top:6px">Local plugins only. A plugin folder must contain plugin.json with name/version/main. Export run(payload) for custom skills.</div></div>
   </aside>
 </div>
 <script>
@@ -161,7 +169,7 @@ function applyState(){
   $('memInfo').textContent=`Memories: ${(state.memories||[]).length}\nAuto memory: ${$('setMemoryEnabled').checked?'on':'off'}`;
   $('memChip').textContent='Memory: '+($('setMemoryEnabled').checked?'on':'off'); $('voiceChip').textContent='Voice: '+$('setVoice').value;
   chatView.innerHTML=''; for(const m of (state.messages||[])) addMsg(m.role==='user'?'user':'bot', m.content);
-  renderConvs(); renderMemories(state.memories||[]); loadCloud();
+  renderConvs(); renderMemories(state.memories||[]); loadCloud(); loadLlm();
 }
 function renderConvs(){ const el=$('convList'); el.innerHTML=''; for(const c of (state.conversations||[])){ const b=document.createElement('button'); b.textContent=(c.title||'Chat')+' #'+c.id; b.onclick=async()=>{ try{ state.messages=await window.kobita.openConversation(c.id); chatView.innerHTML=''; for(const m of state.messages) addMsg(m.role==='user'?'user':'bot', m.content); showView('chat'); }catch(e){ setTask('Error: '+(e.message||e)); } }; el.appendChild(b);} }
 function renderMemories(items){ const el=$('memList'); el.innerHTML=''; for(const m of items){ const d=document.createElement('div'); d.className='mem'; d.innerHTML=`<div class="meta">#${m.id} ${m.kind} ${new Date(m.ts).toLocaleString()}</div><div class="content"></div><div class="row" style="margin-top:6px"><button data-a="edit">Edit</button><button data-a="del" class="danger">Delete</button></div>`; d.querySelector('.content').textContent=m.content; d.querySelector('[data-a=edit]').onclick=async()=>{ try{ const nv=prompt('Edit memory', m.content); if(nv==null) return; state.memories=await window.kobita.updateMemory(m.id,nv); renderMemories(state.memories); $('memInfo').textContent=`Memories: ${state.memories.length}\nAuto memory: ${$('setMemoryEnabled').checked?'on':'off'}`; }catch(e){ setTask('Error: '+(e.message||e)); } }; d.querySelector('[data-a=del]').onclick=async()=>{ try{ if(!confirm('Delete this memory?')) return; state.memories=await window.kobita.deleteMemory(m.id); renderMemories(state.memories); $('memInfo').textContent=`Memories: ${state.memories.length}\nAuto memory: ${$('setMemoryEnabled').checked?'on':'off'}`; }catch(e){ setTask('Error: '+(e.message||e)); } }; el.appendChild(d);} }
@@ -170,7 +178,7 @@ function isBangla(s){return /[\u0980-\u09FF]/.test(s)}
 function pickVoice(lang){ const base=String(lang||'').toLowerCase().split('-')[0]; const vs=speechSynthesis.getVoices()||[]; const pool=vs.filter(v=>String(v.lang||'').toLowerCase().startsWith(base)); const cand=pool.length?pool:vs; const pref=$('setVoice').value; let v=null; if(pref==='female') v=cand.find(x=>/female|zira|samantha|aria|jenny|nabanita|kalpana|heera|swara/i.test((x.name||'')+' '+(x.voiceURI||''))); if(pref==='male') v=cand.find(x=>/male|david|mark|hemant|prabhat/i.test((x.name||'')+' '+(x.voiceURI||''))); return v||cand[0]||null; }
 function speak(text){ return new Promise(res=>{ if(!('speechSynthesis' in window)) return res(); try{speechSynthesis.cancel()}catch(_){ } const u=new SpeechSynthesisUtterance(text); const lang=($('setLang').value==='auto'? (isBangla(text)?'bn-BD':'en-US') : $('setLang').value); u.lang=lang; const v=pickVoice(lang); if(v) u.voice=v; u.pitch=$('setVoice').value==='male'?0.95:1.05; u.rate=0.95; speaking=true; setOrb('speaking','Speaking...'); setTask('Speaking response...'); u.onend=()=>{speaking=false; setOrb('','Idle'); setTask('Ready.'); res();}; u.onerror=()=>{speaking=false; setOrb('','Idle'); setTask('Ready.'); res();}; speechSynthesis.speak(u); }); }
 
-async function handleText(text,fromVoice){ const t=String(text||'').trim(); if(!t) return; addMsg('user',t); setOrb('thinking','Thinking...'); setTask('Processing with local AI...'); const r=await window.kobita.reply(t); await refreshStats(); if(r){ addMsg('bot',r); await speak(r.length>500?r.slice(0,500)+'...':r); }
+async function handleText(text,fromVoice){ const t=String(text||'').trim(); if(!t) return; addMsg('user',t); setOrb('thinking','Thinking...'); setTask('Processing...'); const r=await window.kobita.reply(t); await refreshStats(); try{ const st=await window.kobita.getState(); state.conversations=st.conversations; state.memories=st.memories; renderConvs(); renderMemories(state.memories||[]); }catch(_){} if(r){ addMsg('bot',r); await speak(r.length>500?r.slice(0,500)+'...':r); }
   if(conversation && fromVoice) scheduleListen(300); else if(!listening){ setOrb('','Idle'); setTask('Ready.'); }
 }
 function scheduleListen(ms){ clearTimeout(restartTimer); restartTimer=setTimeout(()=>{ if(conversation&&!speaking&&!listening) startListening(); },ms); }
@@ -197,8 +205,8 @@ bind('showChatBtn',()=>showView('chat'); bind('showMemoryBtn',()=>showView('memo
 bind('toggleFloatBtn',async()=>{ const on=$('toggleFloatBtn').textContent.includes('Off'); await window.kobita.toggleFloat(on); $('toggleFloatBtn').textContent='Floating Character: '+(on?'On':'Off'); $('setFloatEnabled').checked=on; await window.kobita.setSetting('floatEnabled', on?'true':'false'); };
 
 async function loadMemories(){ state.memories=await window.kobita.listMemories($('memSearch').value||''); renderMemories(state.memories); $('memInfo').textContent=`Memories: ${state.memories.length}\nAuto memory: ${$('setMemoryEnabled').checked?'on':'off'}`; }
-bind('memRefresh',loadMemories; bind('memAdd',async()=>{ const c=$('memNew').value.trim(); if(!c) return; state.memories=await window.kobita.addMemory({kind:'note',content:c,tags:''}); $('memNew').value=''; renderMemories(state.memories); };
-bind('memExport',()=>window.kobita.exportMemories(); bind('memImport',async()=>{ const r=await window.kobita.importMemories(); if(r?.memories){state.memories=r.memories; renderMemories(state.memories);} };
+bind('memRefresh',loadMemories); bind('memAdd',async()=>{ const c=$('memNew').value.trim(); if(!c) return; state.memories=await window.kobita.addMemory({kind:'note',content:c,tags:''}); $('memNew').value=''; renderMemories(state.memories); };
+bind('memExport',()=>window.kobita.exportMemories()); bind('memImport',async()=>{ const r=await window.kobita.importMemories(); if(r?.memories){state.memories=r.memories; renderMemories(state.memories);} };
 bind('memPause',async()=>{ const on=$('setMemoryEnabled').checked; $('setMemoryEnabled').checked=!on; await window.kobita.setSetting('memoryEnabled', (!on)?'true':'false'); $('memChip').textContent='Memory: '+((!on)?'on':'off'); };
 
 bind('saveSettings',async()=>{ const pairs={userName:$('setUserName').value,aiName:$('setAiName').value,persona:$('setPersona').value,style:$('setStyle').value,preferredLang:$('setLang').value,voicePref:$('setVoice').value,pttShortcut:$('setPtt').value,pttEnabled:$('setPttEnabled').checked?'true':'false',floatEnabled:$('setFloatEnabled').checked?'true':'false',memoryEnabled:$('setMemoryEnabled').checked?'true':'false'}; for(const [k,v] of Object.entries(pairs)) await window.kobita.setSetting(k,v); await window.kobita.toggleFloat($('setFloatEnabled').checked); await loadState(); setTask('Settings saved.'); };
@@ -230,16 +238,18 @@ bind('openCalc',()=>confirmAgent('openApp','calculator');
 bind('openExplorer',()=>confirmAgent('openApp','explorer');
 bind('openBrowser',()=>confirmAgent('openApp','browser');
 bind('openDocs',()=>confirmAgent('openFolder','documents');
-bind('openDownloads',()=>confirmAgent('openFolder','downloads');
+bind('openDownloads',()=>confirmAgent('openFolder','downloads'));
 
 window.kobita.onPtt(async()=>{ try{ if($('setPttEnabled').checked===false) return; await startListening(); }catch(e){ setTask('PTT error: '+(e.message||e)); } });
 window.kobita.onOcrProgress((p)=>{ try{ setTask(`Reading page ${p.current}/${p.total}...`); }catch(_){} });
 window.addEventListener('error', (e)=>{ console.error(e.error||e.message); setTask('UI error: '+(e.message||'unknown')); });
 window.addEventListener('unhandledrejection', (e)=>{ console.error(e.reason); setTask('Error: '+(e.reason?.message||e.reason||'unknown')); });
-async function refreshStats(){ const s=await window.kobita.stats(); memInfo.textContent=Memories: \nLearned:  | Book pages: ; }
-async function loadSystemInfo(){ try{ const i=await window.kobita.systemInfo(); const used=i.totalMem-i.freeMem; const pct=n=> (n/1024/1024/1024).toFixed(1)+' GB'; sysInfo.textContent=OS:   ()\nCPU:  ( cores)\nRAM:  /  used\nDisk C: \nBattery: \nApp: ; }catch(e){ sysInfo.textContent='System info unavailable: '+(e.message||e); } }
-async function loadPlugins(){ try{ const items=await window.kobita.pluginsList(); const el=pluginList; if(!items.length){ el.textContent='No plugins installed.'; return;} el.innerHTML=''; for(const p of items){ const d=document.createElement('div'); d.style.marginBottom='8px'; d.innerHTML=<div><strong></strong> v </div><div class='small'></div><div class='row' style='margin-top:4px'><button data-a='tog'></button><button data-a='rm' class='danger'>Remove</button></div>; d.querySelector('[data-a=tog]').onclick=async()=>{ try{ await window.kobita.pluginsSetEnabled(p.id,!p.enabled); loadPlugins(); }catch(e){ setTask('Error: '+(e.message||e)); } }; d.querySelector('[data-a=rm]').onclick=async()=>{ try{ if(!confirm('Remove plugin '+p.name+'?')) return; await window.kobita.pluginsRemove(p.id); loadPlugins(); }catch(e){ setTask('Error: '+(e.message||e)); } }; el.appendChild(d);} }catch(e){ pluginList.textContent='Plugin load failed: '+(e.message||e); } }
+async function refreshStats(){ try{ const s=await window.kobita.stats(); const memCount=(state.memories||[]).length; $('memInfo').textContent=`Memories: ${memCount}\nLearned: ${s.learned||0} | Book pages: ${s.pages||0}`; }catch(e){ console.warn(e); } }
+async function loadSystemInfo(){ try{ const i=await window.kobita.systemInfo(); const used=i.totalMem-i.freeMem; const gb=n=> (n/1024/1024/1024).toFixed(1)+' GB'; $('sysInfo').textContent=`OS: ${i.platform} ${i.release} (${i.arch})\nCPU: ${i.cpu} (${i.cores} cores)\nRAM: ${gb(used)} / ${gb(i.totalMem)} used\nDisk: ${i.disk||'n/a'}\nBattery: ${i.battery||'n/a'}\nApp: ${i.appVersion||'dev'}`; }catch(e){ $('sysInfo').textContent='System info unavailable: '+(e.message||e); } }
+async function loadPlugins(){ try{ const items=await window.kobita.pluginsList(); const el=$('pluginList'); if(!items.length){ el.innerHTML='<div class="small">No plugins installed. Add a plugin folder with plugin.json.</div>'; return;} el.innerHTML=''; for(const p of items){ const d=document.createElement('div'); d.style.marginBottom='8px'; d.innerHTML=`<div><strong>${p.name}</strong> <span class="small">v${p.version||'0.0.0'}</span></div><div class="small">${p.description||''}</div><div class="row" style="margin-top:4px"><button data-a="tog">${p.enabled?'Disable':'Enable'}</button><button data-a="run">Run</button><button data-a="rm" class="danger">Remove</button></div>`; d.querySelector('[data-a=tog]').onclick=async()=>{ try{ await window.kobita.pluginsSetEnabled(p.id,!p.enabled); loadPlugins(); }catch(e){ setTask('Error: '+(e.message||e)); } }; d.querySelector('[data-a=run]').onclick=async()=>{ try{ const r=await window.kobita.pluginsRun(p.id, {input:$('input').value||''}); setTask(r?.ok?'Plugin ran':'Plugin failed'); if(r?.message) addMsg('bot', r.message); }catch(e){ setTask('Error: '+(e.message||e)); } }; d.querySelector('[data-a=rm]').onclick=async()=>{ try{ if(!confirm('Remove plugin '+p.name+'?')) return; await window.kobita.pluginsRemove(p.id); loadPlugins(); }catch(e){ setTask('Error: '+(e.message||e)); } }; el.appendChild(d);} }catch(e){ $('pluginList').textContent='Plugin load failed: '+(e.message||e); } }
 bind('sysRefresh', loadSystemInfo);
+bind('pluginRefresh', loadPlugins);
+bind('pluginInstall', async()=>{ const r=await window.kobita.pluginsInstall(); if(r?.ok){ setTask('Plugin installed.'); loadPlugins(); } else if(r?.message){ setTask(r.message); } });
 
 (async()=>{ await loadState(); setOrb('','Idle'); setTask('Ready.'); addMsg('bot','আসসালামু আলাইকুম! আমি Kobita AI। আমি তোমার ব্যক্তিগত AI সহকারী। Settings থেকে নাম, personality, voice ঠিক করতে পারো।'); loadSystemInfo(); loadPlugins(); })();
 

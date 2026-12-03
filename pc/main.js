@@ -12,6 +12,7 @@ let db;
 let brain;
 let worker;
 let cloud = { enabled: false, baseUrl: 'https://api.openai.com/v1', apiKey: '', model: 'gpt-4o-mini' };
+let localLlm = { enabled: false, baseUrl: 'http://127.0.0.1:11434/v1', model: 'llama3.2:3b', apiKey: '' };
 let pttDown = false;
 
 function log(...args) {
@@ -24,43 +25,42 @@ process.on('uncaughtException', (e) => log('uncaughtException', e?.stack || e));
 process.on('unhandledRejection', (e) => log('unhandledRejection', e?.stack || e));
 
 function cloudPath() { return path.join(app.getPath('userData'), 'cloud.json'); }
+function llmPath() { return path.join(app.getPath('userData'), 'local-llm.json'); }
 function loadCloud() {
   try { cloud = { ...cloud, ...JSON.parse(fs.readFileSync(cloudPath(), 'utf8')) }; } catch (_) {}
+  try { localLlm = { ...localLlm, ...JSON.parse(fs.readFileSync(llmPath(), 'utf8')) }; } catch (_) {}
 }
 function saveCloud(next) {
   cloud = { ...cloud, ...next };
   fs.writeFileSync(cloudPath(), JSON.stringify(cloud, null, 2), 'utf8');
   return cloud;
 }
-async function cloudReply(prompt) {
-  let base = String(cloud.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
-  if (!base) base = 'https://api.openai.com/v1';
+function saveLocalLlm(next) {
+  localLlm = { ...localLlm, ...next };
+  fs.writeFileSync(llmPath(), JSON.stringify(localLlm, null, 2), 'utf8');
+  return localLlm;
+}
+async function chatCompletion(cfg, messages, timeoutMs = 45000) {
+  let base = String(cfg.baseUrl || '').trim().replace(/\/+$/, '');
+  if (!base) throw new Error('Missing base URL');
   const endpoint = base.endsWith('/chat/completions') ? base : base + '/chat/completions';
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + String(cloud.apiKey || '').trim(),
-    },
-    body: JSON.stringify({
-      model: String(cloud.model || 'gpt-4o-mini').trim() || 'gpt-4o-mini',
-      temperature: 0.7,
-      messages: [
-        { role: 'system', content: 'You are Kobita, a helpful bilingual assistant. Reply in the same language as the user when possible (Bangla or English). Keep answers clear and concise.' },
-        { role: 'user', content: String(prompt || '') }
-      ]
-    })
-  });
-  const text = await res.text();
-  let json;
-  try { json = JSON.parse(text); } catch (_) { throw new Error('Cloud API invalid response'); }
-  if (!res.ok) {
-    const msg = json?.error?.message || text.slice(0, 200);
-    throw new Error('Cloud API error ' + res.status + (msg ? ': ' + msg : ''));
-  }
-  const content = json?.choices?.[0]?.message?.content;
-  if (!content || !String(content).trim()) throw new Error('Cloud API: empty response');
-  return String(content).trim();
+  const headers = { 'Content-Type': 'application/json' };
+  const key = String(cfg.apiKey || '').trim();
+  if (key) headers.Authorization = 'Bearer ' + key;
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST', headers, signal: ctrl.signal,
+      body: JSON.stringify({ model: String(cfg.model || '').trim() || 'gpt-4o-mini', temperature: 0.7, messages })
+    });
+    const text = await res.text();
+    let json; try { json = JSON.parse(text); } catch (_) { throw new Error('Invalid JSON response'); }
+    if (!res.ok) throw new Error(json?.error?.message || text.slice(0, 200) || ('HTTP ' + res.status));
+    const content = json?.choices?.[0]?.message?.content;
+    if (!content || !String(content).trim()) throw new Error('Empty response');
+    return String(content).trim();
+  } finally { clearTimeout(t); }
 }
 
 function sendToWindows(channel, payload) {
@@ -256,45 +256,60 @@ app.whenReady().then(() => {
   brain = new Brain(db);
   loadCloud();
 
+  function buildSystemPrompt() {
+    const persona = db.getSetting('persona', 'Personal Assistant');
+    const aiName = db.getSetting('aiName', 'Kobita');
+    const userName = db.getSetting('userName', '');
+    const style = db.getSetting('style', 'friendly');
+    const mem = db.listMemories('', 8).map(m => `- [${m.kind}] ${m.content}`).join('\n');
+    return `You are ${aiName}, a ${persona}. Style: ${style}. User name: ${userName || 'unknown'}.
+Reply in the same language as the user when possible (Bangla or English). Keep answers clear and concise.
+Be honest when you do not know. You are a desktop assistant; prefer safe, confirmed actions.
+Relevant memories:\n${mem || '- none'}`;
+  }
+
+  async function localLlmReply(prompt) {
+    const recent = db.getMessages(db.ensureConversation('New Chat'), 12)
+      .filter(m => m && m.content)
+      .map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content).slice(0, 1200) }));
+    const messages = [{ role: 'system', content: buildSystemPrompt() }, ...recent.slice(-10), { role: 'user', content: prompt }];
+    return chatCompletion(localLlm, messages, 60000);
+  }
+
+  async function cloudReply(prompt) {
+    const messages = [{ role: 'system', content: buildSystemPrompt() }, { role: 'user', content: prompt }];
+    return chatCompletion(cloud, messages, 45000);
+  }
+
   ipcMain.handle('kobita:reply', async (_e, text) => {
     const prompt = String(text || '').trim();
     const convId = db.ensureConversation('New Chat');
     if (prompt) db.addMessage(convId, 'user', prompt);
 
-    // simple memory capture
     const memEnabled = db.getSetting('memoryEnabled', 'true') !== 'false';
     if (memEnabled) {
-      const m1 = prompt.match(/(?:my name is|আমার নাম)\s+(.+)/i);
+      const m1 = prompt.match(/(?:my name is|???? ???)\s+(.+)/i);
       if (m1) db.addMemory('profile', `User name: ${m1[1].trim()}`, 'name');
     }
 
     let reply;
     const local = brain.reply(prompt);
     const useCloud = cloud.enabled && String(cloud.apiKey || '').trim();
-    if (useCloud) {
-      try {
-        const persona = db.getSetting('persona', 'Personal Assistant');
-        const aiName = db.getSetting('aiName', 'Kobita');
-        const userName = db.getSetting('userName', '');
-        const style = db.getSetting('style', 'friendly');
-        const sys = `You are ${aiName}, a ${persona}. Style: ${style}. User name: ${userName||'unknown'}. Reply in same language as user (Bangla/English). Be concise and helpful.`;
-        // reuse cloudReply but with custom system by temporary monkey patch: simplest inline
-        let base = String(cloud.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
-        if (!base) base = 'https://api.openai.com/v1';
-        const endpoint = base.endsWith('/chat/completions') ? base : base + '/chat/completions';
-        const res = await fetch(endpoint, { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+String(cloud.apiKey||'').trim()}, body: JSON.stringify({ model: String(cloud.model||'gpt-4o-mini').trim()||'gpt-4o-mini', temperature:0.7, messages:[{role:'system',content:sys},{role:'user',content:prompt}] }) });
-        const text = await res.text(); let json; try{json=JSON.parse(text);}catch(_){throw new Error('Cloud API invalid response');}
-        if(!res.ok) throw new Error(json?.error?.message || text.slice(0,200));
-        reply = String(json?.choices?.[0]?.message?.content||'').trim() || local;
+    const useLocalLlm = !useCloud && localLlm.enabled && String(localLlm.baseUrl || '').trim();
+    try {
+      if (useCloud) {
+        reply = await cloudReply(prompt);
         db.addHistory('user_cloud', prompt); db.addHistory('bot_cloud', reply);
-      } catch (e) {
-        reply = `[Cloud error: ${e.message || e}]\n\nLocal: ${local}`;
+      } else if (useLocalLlm) {
+        reply = await localLlmReply(prompt);
+        db.addHistory('user_llm', prompt); db.addHistory('bot_llm', reply);
+      } else {
+        reply = local;
       }
-    } else {
-      // local personality prefix lightly
-      const aiName = db.getSetting('aiName', 'Kobita');
-      reply = local;
-      if (reply && !reply.startsWith('[')) reply = reply;
+    } catch (e) {
+      log('reply-fallback', e);
+      const label = useCloud ? 'Cloud' : 'Local LLM';
+      reply = `[${label} error: ${e.message || e}]\n\n${local}`;
     }
     if (reply) db.addMessage(convId, 'assistant', reply);
     return reply;
@@ -384,9 +399,81 @@ app.whenReady().then(() => {
       uptime: os.uptime(), disk, battery, appVersion: app.getVersion(),
     };
   });
-  ipcMain.handle('kobita:plugins:list', () => db.listPlugins());
+  function pluginsDir() { const d = path.join(app.getPath('userData'), 'plugins'); fs.mkdirSync(d, { recursive: true }); return d; }
+  function scanPlugins() {
+    const dir = pluginsDir();
+    for (const name of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!name.isDirectory()) continue;
+      const pdir = path.join(dir, name.name);
+      const manifestPath = path.join(pdir, 'plugin.json');
+      if (!fs.existsSync(manifestPath)) continue;
+      try {
+        const m = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        db.upsertPluginByPath(String(m.name||name.name), String(m.version||'0.0.0'), String(m.description||''), pdir);
+      } catch (e) { log('plugin-scan', pdir, e); }
+    }
+  }
+  async function runPlugin(id, payload={}) {
+    const p = db.getPlugin(id);
+    if (!p) return { ok:false, message:'Plugin not found' };
+    if (!p.enabled) return { ok:false, message:'Plugin disabled' };
+    const manifestPath = path.join(p.path, 'plugin.json');
+    if (!fs.existsSync(manifestPath)) return { ok:false, message:'plugin.json missing' };
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const entry = String(manifest.main || 'index.js');
+    const entryPath = path.resolve(p.path, entry);
+    if (!entryPath.startsWith(path.resolve(p.path))) return { ok:false, message:'Invalid plugin entry path' };
+    if (!fs.existsSync(entryPath)) return { ok:false, message:'Plugin entry not found: '+entry };
+    // Simple, local plugin contract: module.exports.run = async ({input, settings, app}) => ({ok,message})
+    const mod = require(entryPath);
+    const fn = typeof mod?.run === 'function' ? mod.run : (typeof mod === 'function' ? mod : null);
+    if (!fn) return { ok:false, message:'Plugin must export run(payload) or function' };
+    const ctx = {
+      input: String(payload?.input||''),
+      settings: db.getSettings(),
+      app: { version: app.getVersion(), platform: process.platform },
+    };
+    const result = await Promise.race([
+      Promise.resolve(fn(ctx)),
+      new Promise((_,rej)=>setTimeout(()=>rej(new Error('Plugin timeout')), 15000))
+    ]);
+    if (typeof result === 'string') return { ok:true, message: result };
+    if (result && typeof result === 'object') return { ok: result.ok!==false, message: String(result.message ?? result.output ?? 'Plugin executed') };
+    return { ok:true, message:'Plugin executed' };
+  }
+
+  ipcMain.handle('kobita:plugins:list', () => { try{ scanPlugins(); }catch(e){log(e);} return db.listPlugins(); });
   ipcMain.handle('kobita:plugins:setEnabled', (_e, {id, enabled}) => { db.setPluginEnabled(Number(id), !!enabled); return db.listPlugins(); });
   ipcMain.handle('kobita:plugins:remove', (_e, id) => { db.removePlugin(Number(id)); return db.listPlugins(); });
+  ipcMain.handle('kobita:plugins:install', async () => {
+    const res = await dialog.showOpenDialog(win, { title:'Select plugin folder', properties:['openDirectory'] });
+    if (res.canceled || !res.filePaths[0]) return { ok:false };
+    const src = res.filePaths[0];
+    const manifestPath = path.join(src, 'plugin.json');
+    if (!fs.existsSync(manifestPath)) return { ok:false, message:'plugin.json not found in selected folder' };
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const name = String(manifest.name || path.basename(src)).replace(/[<>:"/\\|?*]+/g,'_').slice(0,60) || 'plugin';
+    const dest = path.join(pluginsDir(), name);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    // copy directory
+    const copyDir = (from,to) => { fs.mkdirSync(to,{recursive:true}); for(const e of fs.readdirSync(from,{withFileTypes:true})){ const s=path.join(from,e.name); const d=path.join(to,e.name); if(e.isDirectory()) copyDir(s,d); else if(e.isFile()) fs.copyFileSync(s,d); } };
+    copyDir(src, dest);
+    scanPlugins();
+    return { ok:true, plugins: db.listPlugins() };
+  });
+  ipcMain.handle('kobita:plugins:run', async (_e, {id, payload}) => { try { return await runPlugin(Number(id), payload||{}); } catch(e){ log('plugin-run',e); return { ok:false, message: e.message || String(e) }; } });
+  ipcMain.handle('kobita:getLlm', () => ({ ...localLlm, apiKey: localLlm.apiKey ? '***saved***' : '', hasApiKey: !!String(localLlm.apiKey||'').trim() }));
+  ipcMain.handle('kobita:setLlm', (_e, next) => {
+    const prev = { ...localLlm };
+    const incoming = next && typeof next === 'object' ? next : {};
+    const key = incoming.apiKey === '***saved***' ? prev.apiKey : String(incoming.apiKey || '').trim();
+    return saveLocalLlm({
+      enabled: !!incoming.enabled,
+      baseUrl: String(incoming.baseUrl || prev.baseUrl || 'http://127.0.0.1:11434/v1').trim() || 'http://127.0.0.1:11434/v1',
+      model: String(incoming.model || prev.model || 'llama3.2:3b').trim() || 'llama3.2:3b',
+      apiKey: key,
+    });
+  });
   ipcMain.handle('kobita:readPages', async (_e, { book, files }) => {
     const safeBook = String(book || 'book').trim() || 'book';
     const paths = Array.isArray(files) ? files : [];
@@ -409,6 +496,7 @@ app.whenReady().then(() => {
     return { ok, skipped, book: safeBook };
   });
 
+  try { scanPlugins(); } catch (e) { log('scanPlugins', e); }
   createWindow();
   registerPtt();
   if (db.getSetting('floatEnabled','false') === 'true') createFloatWindow();
