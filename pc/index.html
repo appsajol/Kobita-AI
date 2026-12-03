@@ -61,7 +61,7 @@
       <div class="orbWrap">
         <div id="orb" class="orb"></div>
         <div id="statusText" class="statusLine">Idle</div>
-        <div class="chips"><span class="chip" id="langChip">BN/EN</span><span class="chip" id="voiceChip">Voice: female</span><span class="chip" id="memChip">Memory: on</span></div>
+        <div class="chips"><span class="chip" id="langChip">BN/EN</span><span class="chip" id="voiceChip">Voice: female</span><span class="chip" id="memChip">Memory: on</span><span class="chip" id="netChip">Net: ...</span></div>
       </div>
       <div>
         <div id="taskPanel" class="section"><h3>Live Task</h3><div id="taskText" class="small">Ready.</div></div>
@@ -71,7 +71,7 @@
           <button id="stopBtn">Stop</button>
           <button id="langBtn">Language: BN/EN</button>
         </div>
-        <div class="small" style="margin-top:8px">Mic is used only after click/PTT. Voice uses system/Web Speech available on Windows. Cloud AI is optional.</div>
+        <div class="small" style="margin-top:8px">Mic is used only after click/PTT. Voice uses system/Web Speech available on Windows. Works offline; uses Cloud AI automatically when internet is available.</div>
       </div>
     </div>
 
@@ -108,7 +108,7 @@
         <label><input type="checkbox" id="llmEnabled" /> Enable Local LLM</label>
         <div class="row" style="margin-top:8px"><button id="saveLlm">Save Local LLM</button></div>
       </div>
-      <div class="section"><h3>Cloud AI (Optional)</h3>
+      <div class="section"><h3>Cloud AI (Optional, auto when online)</h3>
         <div class="field"><label>Base URL</label><input id="cloudBase" placeholder="https://api.openai.com/v1" /></div>
         <div class="field"><label>API Key</label><input id="cloudKey" type="password" /></div>
         <div class="field"><label>Model</label><input id="cloudModel" placeholder="gpt-4o-mini" /></div>
@@ -211,7 +211,9 @@ bind('memPause',async()=>{ const on=$('setMemoryEnabled').checked; $('setMemoryE
 
 bind('saveSettings',async()=>{ const pairs={userName:$('setUserName').value,aiName:$('setAiName').value,persona:$('setPersona').value,style:$('setStyle').value,preferredLang:$('setLang').value,voicePref:$('setVoice').value,pttShortcut:$('setPtt').value,pttEnabled:$('setPttEnabled').checked?'true':'false',floatEnabled:$('setFloatEnabled').checked?'true':'false',memoryEnabled:$('setMemoryEnabled').checked?'true':'false'}; for(const [k,v] of Object.entries(pairs)) await window.kobita.setSetting(k,v); await window.kobita.toggleFloat($('setFloatEnabled').checked); await loadState(); setTask('Settings saved.'); };
 async function loadCloud(){ const c=await window.kobita.getCloud(); $('cloudBase').value=c.baseUrl||'https://api.openai.com/v1'; $('cloudModel').value=c.model||'gpt-4o-mini'; $('cloudEnabled').checked=!!c.enabled; $('cloudKey').value=c.hasApiKey?'***saved***':''; }
-bind('saveCloud',async()=>{ await window.kobita.setCloud({enabled:$('cloudEnabled').checked,baseUrl:$('cloudBase').value,apiKey:$('cloudKey').value,model:$('cloudModel').value}); setTask('Cloud settings saved.'); };
+async function loadLlm(){ try{ const c=await window.kobita.getLlm(); $('llmBase').value=c.baseUrl||'http://127.0.0.1:11434/v1'; $('llmModel').value=c.model||'llama3.2:3b'; $('llmEnabled').checked=!!c.enabled; $('llmKey').value=c.hasApiKey?'***saved***':''; }catch(e){ console.warn(e); } }
+bind('saveCloud',async()=>{ await window.kobita.setCloud({enabled:$('cloudEnabled').checked,baseUrl:$('cloudBase').value,apiKey:$('cloudKey').value,model:$('cloudModel').value}); setTask('Cloud settings saved.'); loadConnectivity(); });
+bind('saveLlm',async()=>{ await window.kobita.setLlm({enabled:$('llmEnabled').checked,baseUrl:$('llmBase').value,apiKey:$('llmKey').value,model:$('llmModel').value}); setTask('Local LLM settings saved.'); }); setTask('Cloud settings saved.'); };
 
 async function confirmAgent(action,arg,content=''){ 
   const a=String(action||''); const v=String(arg||'').trim();
@@ -245,7 +247,8 @@ window.kobita.onOcrProgress((p)=>{ try{ setTask(`Reading page ${p.current}/${p.t
 window.addEventListener('error', (e)=>{ console.error(e.error||e.message); setTask('UI error: '+(e.message||'unknown')); });
 window.addEventListener('unhandledrejection', (e)=>{ console.error(e.reason); setTask('Error: '+(e.reason?.message||e.reason||'unknown')); });
 async function refreshStats(){ try{ const s=await window.kobita.stats(); const memCount=(state.memories||[]).length; $('memInfo').textContent=`Memories: ${memCount}\nLearned: ${s.learned||0} | Book pages: ${s.pages||0}`; }catch(e){ console.warn(e); } }
-async function loadSystemInfo(){ try{ const i=await window.kobita.systemInfo(); const used=i.totalMem-i.freeMem; const gb=n=> (n/1024/1024/1024).toFixed(1)+' GB'; $('sysInfo').textContent=`OS: ${i.platform} ${i.release} (${i.arch})\nCPU: ${i.cpu} (${i.cores} cores)\nRAM: ${gb(used)} / ${gb(i.totalMem)} used\nDisk: ${i.disk||'n/a'}\nBattery: ${i.battery||'n/a'}\nApp: ${i.appVersion||'dev'}`; }catch(e){ $('sysInfo').textContent='System info unavailable: '+(e.message||e); } }
+async function loadConnectivity(){ try{ const c=await window.kobita.getConnectivity(); const on=!!c.online; $('netChip').textContent=on?'Net: online':'Net: offline'; $('netChip').style.color=on?'#8ff0c1':'#ffb3b3'; return on; }catch(e){ $('netChip').textContent='Net: unknown'; return false; } }
+async function loadSystemInfo(){ try{ const i=await window.kobita.systemInfo(); const used=i.totalMem-i.freeMem; const gb=n=> (n/1024/1024/1024).toFixed(1)+' GB'; const online=await loadConnectivity(); $('sysInfo').textContent=`OS: ${i.platform} ${i.release} (${i.arch})\nCPU: ${i.cpu} (${i.cores} cores)\nRAM: ${gb(used)} / ${gb(i.totalMem)} used\nDisk: ${i.disk||'n/a'}\nBattery: ${i.battery||'n/a'}\nInternet: ${online?'online':'offline'}\nApp: ${i.appVersion||'dev'}`; }catch(e){ $('sysInfo').textContent='System info unavailable: '+(e.message||e); } }
 async function loadPlugins(){ try{ const items=await window.kobita.pluginsList(); const el=$('pluginList'); if(!items.length){ el.innerHTML='<div class="small">No plugins installed. Add a plugin folder with plugin.json.</div>'; return;} el.innerHTML=''; for(const p of items){ const d=document.createElement('div'); d.style.marginBottom='8px'; d.innerHTML=`<div><strong>${p.name}</strong> <span class="small">v${p.version||'0.0.0'}</span></div><div class="small">${p.description||''}</div><div class="row" style="margin-top:4px"><button data-a="tog">${p.enabled?'Disable':'Enable'}</button><button data-a="run">Run</button><button data-a="rm" class="danger">Remove</button></div>`; d.querySelector('[data-a=tog]').onclick=async()=>{ try{ await window.kobita.pluginsSetEnabled(p.id,!p.enabled); loadPlugins(); }catch(e){ setTask('Error: '+(e.message||e)); } }; d.querySelector('[data-a=run]').onclick=async()=>{ try{ const r=await window.kobita.pluginsRun(p.id, {input:$('input').value||''}); setTask(r?.ok?'Plugin ran':'Plugin failed'); if(r?.message) addMsg('bot', r.message); }catch(e){ setTask('Error: '+(e.message||e)); } }; d.querySelector('[data-a=rm]').onclick=async()=>{ try{ if(!confirm('Remove plugin '+p.name+'?')) return; await window.kobita.pluginsRemove(p.id); loadPlugins(); }catch(e){ setTask('Error: '+(e.message||e)); } }; el.appendChild(d);} }catch(e){ $('pluginList').textContent='Plugin load failed: '+(e.message||e); } }
 bind('sysRefresh', loadSystemInfo);
 bind('pluginRefresh', loadPlugins);

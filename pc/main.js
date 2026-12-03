@@ -1,6 +1,7 @@
-const { app, BrowserWindow, ipcMain, dialog, globalShortcut, screen, shell, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, globalShortcut, screen, shell, clipboard, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const dns = require('dns').promises;
 const { spawn } = require('child_process');
 const { Db } = require('./db');
 const { Brain } = require('./brain');
@@ -26,6 +27,29 @@ process.on('unhandledRejection', (e) => log('unhandledRejection', e?.stack || e)
 
 function cloudPath() { return path.join(app.getPath('userData'), 'cloud.json'); }
 function llmPath() { return path.join(app.getPath('userData'), 'local-llm.json'); }
+let lastOnlineCheck = { ts: 0, online: false };
+async function checkInternet() {
+  const now = Date.now();
+  if (now - lastOnlineCheck.ts < 15000) return lastOnlineCheck.online;
+  let online = false;
+  try {
+    if (net && typeof net.isOnline === 'function') online = net.isOnline();
+  } catch (_) {}
+  if (!online) {
+    try { await dns.lookup('dns.google'); online = true; } catch (_) {}
+  }
+  if (!online) {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 2500);
+      const r = await fetch('https://www.gstatic.com/generate_204', { method: 'GET', signal: ctrl.signal });
+      clearTimeout(t);
+      online = r && (r.status === 204 || r.ok);
+    } catch (_) {}
+  }
+  lastOnlineCheck = { ts: now, online };
+  return online;
+}
 function loadCloud() {
   try { cloud = { ...cloud, ...JSON.parse(fs.readFileSync(cloudPath(), 'utf8')) }; } catch (_) {}
   try { localLlm = { ...localLlm, ...JSON.parse(fs.readFileSync(llmPath(), 'utf8')) }; } catch (_) {}
@@ -294,22 +318,35 @@ Relevant memories:\n${mem || '- none'}`;
 
     let reply;
     const local = brain.reply(prompt);
-    const useCloud = cloud.enabled && String(cloud.apiKey || '').trim();
-    const useLocalLlm = !useCloud && localLlm.enabled && String(localLlm.baseUrl || '').trim();
+    const cloudReady = cloud.enabled && String(cloud.apiKey || '').trim();
+    const localLlmReady = localLlm.enabled && String(localLlm.baseUrl || '').trim();
+    const online = cloudReady ? await checkInternet() : false;
     try {
-      if (useCloud) {
+      if (cloudReady && online) {
         reply = await cloudReply(prompt);
         db.addHistory('user_cloud', prompt); db.addHistory('bot_cloud', reply);
-      } else if (useLocalLlm) {
+      } else if (localLlmReady) {
         reply = await localLlmReply(prompt);
         db.addHistory('user_llm', prompt); db.addHistory('bot_llm', reply);
+      } else if (cloudReady && !online) {
+        reply = `[Offline: internet unavailable, cloud skipped]\n\n${local}`;
       } else {
         reply = local;
       }
     } catch (e) {
       log('reply-fallback', e);
-      const label = useCloud ? 'Cloud' : 'Local LLM';
-      reply = `[${label} error: ${e.message || e}]\n\n${local}`;
+      if (cloudReady && online && localLlmReady) {
+        try {
+          reply = await localLlmReply(prompt);
+          db.addHistory('user_llm_fallback', prompt); db.addHistory('bot_llm_fallback', reply);
+        } catch (e2) {
+          log('local-llm-fallback', e2);
+          reply = `[Cloud error: ${e.message || e}]\n[Local LLM error: ${e2.message || e2}]\n\n${local}`;
+        }
+      } else {
+        const label = cloudReady && online ? 'Cloud' : 'Local LLM';
+        reply = `[${label} error: ${e.message || e}]\n\n${local}`;
+      }
     }
     if (reply) db.addMessage(convId, 'assistant', reply);
     return reply;
@@ -344,6 +381,7 @@ Relevant memories:\n${mem || '- none'}`;
     return {
       settings: s,
       cloud: { ...cloud, apiKey: cloud.apiKey ? '***saved***' : '', hasApiKey: !!String(cloud.apiKey || '').trim() },
+      localLlm: { ...localLlm, apiKey: localLlm.apiKey ? '***saved***' : '', hasApiKey: !!String(localLlm.apiKey || '').trim() },
       stats: { learned: db.vocabSize(), pages: db.pageCount() },
       conversations: db.listConversations(100),
       currentConversationId: convId,
@@ -351,6 +389,7 @@ Relevant memories:\n${mem || '- none'}`;
       memories: db.listMemories('', 200),
     };
   });
+  ipcMain.handle('kobita:getConnectivity', async () => ({ online: await checkInternet() }));
   ipcMain.handle('kobita:setSetting', (_e, { key, value }) => { db.setSetting(String(key), String(value ?? '')); if (key==='pttShortcut'||key==='pttEnabled') registerPtt(); return true; });
   ipcMain.handle('kobita:newConversation', () => { const id=db.newConversation('New Chat'); return { id, messages: [] }; });
   ipcMain.handle('kobita:openConversation', (_e, id) => { db.setSetting('currentConversationId', String(id)); return db.getMessages(Number(id), 300); });
